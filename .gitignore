@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+npm-debug.log*
+
+# 本地数据缓存与数据库
+分支一/server/tools/.cache/
+*.db
+*.db-wal
+*.db-shm
+
+# 编辑器与系统
+.DS_Store
+.idea/
+# .vscode 里的 tasks/launch 是团队共享配置，随仓库提交

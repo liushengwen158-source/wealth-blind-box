@@ -1,0 +1,12 @@
+{
+  "600030": { "name": "中信证券", "sina": "sh600030", "sector": "证券", "board": "MAIN", "listedAt": "2003-01-06" },
+  "600036": { "name": "招商银行", "sina": "sh600036", "sector": "银行", "board": "MAIN", "listedAt": "2002-04-09" },
+  "601318": { "name": "中国平安", "sina": "sh601318", "sector": "保险", "board": "MAIN", "listedAt": "2007-03-01" },
+  "600519": { "name": "贵州茅台", "sina": "sh600519", "sector": "白酒", "board": "MAIN", "listedAt": "2001-08-27" },
+  "000002": { "name": "万科A", "sina": "sz000002", "sector": "房地产", "board": "MAIN", "listedAt": "1991-01-29" },
+  "601688": { "name": "华泰证券", "sina": "sh601688", "sector": "证券", "board": "MAIN", "listedAt": "2010-02-26" },
+  "300059": { "name": "东方财富", "sina": "sz300059", "sector": "互联网金融", "board": "GEM", "listedAt": "2010-03-19" },
+  "000001": { "name": "平安银行", "sina": "sz000001", "sector": "银行", "board": "MAIN", "listedAt": "1991-04-03" },
+  "300750": { "name": "宁德时代", "sina": "sz300750", "sector": "电池", "board": "GEM", "listedAt": "2018-06-11" },
+  "300760": { "name": "迈瑞医疗", "sina": "sz300760", "sector": "医疗器械", "board": "GEM", "listedAt": "2018-10-16" }
+}
