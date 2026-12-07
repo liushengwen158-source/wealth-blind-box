@@ -1,0 +1,22 @@
+/* 与 feat/player-web 的 tokens.css 保持一致，分支三可以直接复用这些组件 */
+:root {
+  --color-primary: #2563eb;
+  --color-primary-dark: #1d4ed8;
+  --color-primary-soft: #eff4ff;
+
+  --color-bg: #f3f5f9;
+  --color-card: #ffffff;
+  --color-border: #e5e7eb;
+  --color-text: #1f2937;
+  --color-text-secondary: #6b7280;
+  --color-text-muted: #9ca3af;
+
+  /* A 股习惯：涨红跌绿 */
+  --color-up: #e5484d;
+  --color-down: #18a058;
+  --color-flat: #6b7280;
+
+  --radius-card: 12px;
+  --radius-sm: 8px;
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+}

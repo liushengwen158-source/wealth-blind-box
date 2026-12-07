@@ -1,0 +1,291 @@
+{
+  "source": "新浪财经 CN_MarketData.getKLineData（scale=240，不复权）",
+  "endpoint": "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=240&ma=no&datalen=6000",
+  "fetchedAt": "2026-12-04T17:44:43+08:00",
+  "windows": [
+    {
+      "eventId": "EV200809_STAMP_TAX",
+      "window": [
+        "2008-09-12",
+        "2008-09-22"
+      ],
+      "tradingDays": [
+        "2008-09-12",
+        "2008-09-16",
+        "2008-09-17",
+        "2008-09-18",
+        "2008-09-19",
+        "2008-09-22"
+      ],
+      "indexClose": {
+        "2008-09-12": 2079.673,
+        "2008-09-16": 1986.636,
+        "2008-09-17": 1929.047,
+        "2008-09-18": 1895.837,
+        "2008-09-19": 2075.091,
+        "2008-09-22": 2236.41
+      }
+    },
+    {
+      "eventId": "EV201306_CASH_CRUNCH",
+      "window": [
+        "2013-06-19",
+        "2013-06-26"
+      ],
+      "tradingDays": [
+        "2013-06-19",
+        "2013-06-20",
+        "2013-06-21",
+        "2013-06-24",
+        "2013-06-25",
+        "2013-06-26"
+      ],
+      "indexClose": {
+        "2013-06-19": 2143.454,
+        "2013-06-20": 2084.021,
+        "2013-06-21": 2073.095,
+        "2013-06-24": 1963.235,
+        "2013-06-25": 1959.508,
+        "2013-06-26": 1951.495
+      }
+    },
+    {
+      "eventId": "EV201506_LEVERAGE_CRASH",
+      "window": [
+        "2015-06-11",
+        "2015-06-19"
+      ],
+      "tradingDays": [
+        "2015-06-11",
+        "2015-06-12",
+        "2015-06-15",
+        "2015-06-16",
+        "2015-06-17",
+        "2015-06-18",
+        "2015-06-19"
+      ],
+      "indexClose": {
+        "2015-06-11": 5121.593,
+        "2015-06-12": 5166.35,
+        "2015-06-15": 5062.993,
+        "2015-06-16": 4887.432,
+        "2015-06-17": 4967.898,
+        "2015-06-18": 4785.356,
+        "2015-06-19": 4478.364
+      }
+    },
+    {
+      "eventId": "EV201508_BLACK_MONDAY",
+      "window": [
+        "2015-08-19",
+        "2015-08-26"
+      ],
+      "tradingDays": [
+        "2015-08-19",
+        "2015-08-20",
+        "2015-08-21",
+        "2015-08-24",
+        "2015-08-25",
+        "2015-08-26"
+      ],
+      "indexClose": {
+        "2015-08-19": 3794.109,
+        "2015-08-20": 3664.291,
+        "2015-08-21": 3507.744,
+        "2015-08-24": 3209.905,
+        "2015-08-25": 2964.967,
+        "2015-08-26": 2927.288
+      }
+    },
+    {
+      "eventId": "EV201601_CIRCUIT_BREAKER",
+      "window": [
+        "2015-12-31",
+        "2016-01-08"
+      ],
+      "tradingDays": [
+        "2015-12-31",
+        "2016-01-04",
+        "2016-01-05",
+        "2016-01-06",
+        "2016-01-07",
+        "2016-01-08"
+      ],
+      "indexClose": {
+        "2015-12-31": 3539.182,
+        "2016-01-04": 3296.258,
+        "2016-01-05": 3287.711,
+        "2016-01-06": 3361.84,
+        "2016-01-07": 3125.002,
+        "2016-01-08": 3186.412
+      }
+    },
+    {
+      "eventId": "EV201901_RRR_CUT",
+      "window": [
+        "2018-12-28",
+        "2019-01-08"
+      ],
+      "tradingDays": [
+        "2018-12-28",
+        "2019-01-02",
+        "2019-01-03",
+        "2019-01-04",
+        "2019-01-07",
+        "2019-01-08"
+      ],
+      "indexClose": {
+        "2018-12-28": 2493.896,
+        "2019-01-02": 2465.291,
+        "2019-01-03": 2464.363,
+        "2019-01-04": 2514.868,
+        "2019-01-07": 2533.089,
+        "2019-01-08": 2526.462
+      }
+    },
+    {
+      "eventId": "EV202002_PANDEMIC",
+      "window": [
+        "2020-01-23",
+        "2020-02-07"
+      ],
+      "tradingDays": [
+        "2020-01-23",
+        "2020-02-03",
+        "2020-02-04",
+        "2020-02-05",
+        "2020-02-06",
+        "2020-02-07"
+      ],
+      "indexClose": {
+        "2020-01-23": 2976.528,
+        "2020-02-03": 2746.606,
+        "2020-02-04": 2783.288,
+        "2020-02-05": 2818.088,
+        "2020-02-06": 2866.51,
+        "2020-02-07": 2875.964
+      }
+    },
+    {
+      "eventId": "EV202204_SHANGHAI_LOCKDOWN",
+      "window": [
+        "2022-04-20",
+        "2022-04-27"
+      ],
+      "tradingDays": [
+        "2022-04-20",
+        "2022-04-21",
+        "2022-04-22",
+        "2022-04-25",
+        "2022-04-26",
+        "2022-04-27"
+      ],
+      "indexClose": {
+        "2022-04-20": 3151.05,
+        "2022-04-21": 3079.808,
+        "2022-04-22": 3086.919,
+        "2022-04-25": 2928.512,
+        "2022-04-26": 2886.426,
+        "2022-04-27": 2958.282
+      }
+    },
+    {
+      "eventId": "EV202308_STAMP_TAX_CUT",
+      "window": [
+        "2023-08-25",
+        "2023-09-01"
+      ],
+      "tradingDays": [
+        "2023-08-25",
+        "2023-08-28",
+        "2023-08-29",
+        "2023-08-30",
+        "2023-08-31",
+        "2023-09-01"
+      ],
+      "indexClose": {
+        "2023-08-25": 3064.075,
+        "2023-08-28": 3098.636,
+        "2023-08-29": 3135.887,
+        "2023-08-30": 3137.138,
+        "2023-08-31": 3119.876,
+        "2023-09-01": 3133.247
+      }
+    },
+    {
+      "eventId": "EV202409_POLICY_RALLY",
+      "window": [
+        "2024-09-23",
+        "2024-09-30"
+      ],
+      "tradingDays": [
+        "2024-09-23",
+        "2024-09-24",
+        "2024-09-25",
+        "2024-09-26",
+        "2024-09-27",
+        "2024-09-30"
+      ],
+      "indexClose": {
+        "2024-09-23": 2748.918,
+        "2024-09-24": 2863.126,
+        "2024-09-25": 2896.306,
+        "2024-09-26": 3000.953,
+        "2024-09-27": 3087.529,
+        "2024-09-30": 3336.497
+      }
+    }
+  ],
+  "sha256": {
+    "bars/EV200809_STAMP_TAX/600030.csv": "0648a2cb6384ef00b6806c73603392c60a1c3f7b5744340f2459e4517bf296cd",
+    "bars/EV200809_STAMP_TAX/600036.csv": "be22a10de6fc44b9bcb1c9f967a58faaa85cc0bf865e49df607daecf3e9aeb0d",
+    "bars/EV200809_STAMP_TAX/600519.csv": "48b76b36562a3386d00ae47bd85439959c2225ce662482c5745134310a8b13f7",
+    "bars/EV200809_STAMP_TAX/601318.csv": "80dadaa240cb8aa238af124455bde36add3cadafb2f311302194c8c5ab5981ca",
+    "bars/EV200809_STAMP_TAX/_index.csv": "f6a0382ed90954728165c2f1aefbb2beb49508f7d8e5f1c8bff8fcb31e758ec0",
+    "bars/EV201306_CASH_CRUNCH/000002.csv": "32c0560c91693f28d5493e83fba2a2f68f25d8ff634be34fd98693aeb8acf51b",
+    "bars/EV201306_CASH_CRUNCH/600030.csv": "34941e2188cef3db1f924bd5bb37ca58d620d1628a3148fbc98e896d45157b23",
+    "bars/EV201306_CASH_CRUNCH/600036.csv": "9f71542dc6eb7ff0d91b62fbabd353a9f629308a5576bfa7b57a68a2c68b83a2",
+    "bars/EV201306_CASH_CRUNCH/601318.csv": "204333379eb8b849a3c105fddf2ac976b8deb46b722e225784d47410e36c38ea",
+    "bars/EV201306_CASH_CRUNCH/_index.csv": "4fccfd1a52edd7f9c3e75249a2154f3826721530559175ee631add39d8f1add5",
+    "bars/EV201506_LEVERAGE_CRASH/300059.csv": "b6102a45d88bb971fc4a8f9f70f6cf532e32c0aec0e8fe1649a6cbbd39a08d99",
+    "bars/EV201506_LEVERAGE_CRASH/600030.csv": "88ea070f88106bd5289dd9a3c69afd4e262cd7b0b79f508305b089fd0c2abc64",
+    "bars/EV201506_LEVERAGE_CRASH/601318.csv": "e9cfd2b725eeebaba5494eea82e1a4351e03e9cca1a94eb23f88e186095f7f9f",
+    "bars/EV201506_LEVERAGE_CRASH/601688.csv": "809262875a0f9903d861f61cfe3a47763dac1b29d4ff3b0e9e61537e365bd054",
+    "bars/EV201506_LEVERAGE_CRASH/_index.csv": "36366dd674987fa24ea38f3cad16565dee73eecc80f208e33918100d2b5b2565",
+    "bars/EV201508_BLACK_MONDAY/300059.csv": "24a29d9347ae0aa80df6815b062f6cf0e05b7fc4a34d7a4c81a3aab1d4714e25",
+    "bars/EV201508_BLACK_MONDAY/600030.csv": "3f1455128453070b182d8cc55970ab5aa008da2c9c30a8052dc3cc85aa66d14f",
+    "bars/EV201508_BLACK_MONDAY/600519.csv": "f1a0283668380c6a342bb55b2e6448610cd409b5422b139f1172f6fdb03b2cf0",
+    "bars/EV201508_BLACK_MONDAY/601688.csv": "5a6b12fb33e47ac09122df3ac7d72454a241f70456776500f6c79ace5c6c95c3",
+    "bars/EV201508_BLACK_MONDAY/_index.csv": "8a729e2da0378663448d4a0d6fc62d98d0803d2a909b4deac6fd9fabe3bdcff0",
+    "bars/EV201601_CIRCUIT_BREAKER/600030.csv": "e21aaf1c559890f1617596a832f2c63a9542a82b039a1dc33dd3d8af3ad3b472",
+    "bars/EV201601_CIRCUIT_BREAKER/600036.csv": "194c709e7e197fd28675fba5ac7df452195baff628bb70192feb6c1bf8f287bc",
+    "bars/EV201601_CIRCUIT_BREAKER/600519.csv": "cd9a3cfc7f11cc2b777c1ffcae99544918980818f5dcb6d0b3f16d05a93669a7",
+    "bars/EV201601_CIRCUIT_BREAKER/601318.csv": "674af952b98dcb12bcc39c0c084951cb6506a34fcef809ffed86b938eb5da904",
+    "bars/EV201601_CIRCUIT_BREAKER/_index.csv": "d9b70864542d909fe02064172a1f1e11fb50ee164ecf058f96375777dd0e919e",
+    "bars/EV201901_RRR_CUT/000001.csv": "7cc221b0aa467f4b34ea29926ff80aeae64983e60893d82c19e7f5fe616d8be8",
+    "bars/EV201901_RRR_CUT/600519.csv": "4e65904edc13c6251b460e2c1ff24e4effc622f312cd35e0ad76ce5361131311",
+    "bars/EV201901_RRR_CUT/601318.csv": "4cbc8246bc8df0b1d8d6c7618efb8aefbd0965dd61b305801bdc43902ed13b9f",
+    "bars/EV201901_RRR_CUT/601688.csv": "a433a0fb426f8a6d9be8d5e7a9f54795aca4e1186b00368c4ccb907c5e82e7de",
+    "bars/EV201901_RRR_CUT/_index.csv": "7cc221b0aa467f4b34ea29926ff80aeae64983e60893d82c19e7f5fe616d8be8",
+    "bars/EV202002_PANDEMIC/300750.csv": "121ed4ae948d443b7a533e29fedeb789b1fa82e3dc43661102d3240359cc4ea1",
+    "bars/EV202002_PANDEMIC/300760.csv": "5ed73bfafb87a9f8e7a62a6190648b6b34318294a969b84fb7a2be43a4514ddd",
+    "bars/EV202002_PANDEMIC/600030.csv": "7274867c1d264457503065afc48481f2c8f7629a953e8a1f05316386010a360d",
+    "bars/EV202002_PANDEMIC/600519.csv": "8ed2261ef19177e60b6aeb183ce411958dc49765df7ae4f5d2addaa3bc4fa1e1",
+    "bars/EV202002_PANDEMIC/_index.csv": "94955597f089a5c3bf4f5b1c5899e6c050af27ba7c80b6d64ba4e4c5f5251dfd",
+    "bars/EV202204_SHANGHAI_LOCKDOWN/300750.csv": "d0d80dfb82167ce1c58bb50bc6e3cc45869b20a40a46a27c2c7ecb525efca060",
+    "bars/EV202204_SHANGHAI_LOCKDOWN/600030.csv": "e95495cf67c30d357847b3e7dfcc19e69d01ca24ea0f11961fad725b13da696c",
+    "bars/EV202204_SHANGHAI_LOCKDOWN/600519.csv": "fbbc78f449a5265e6a845df257123333fda45e0b44c5d2769fe9433ac5ff838c",
+    "bars/EV202204_SHANGHAI_LOCKDOWN/601318.csv": "ddc2083d8fcbf7a62125e00c3f0236407099c12b408094a589de4d780d4b5284",
+    "bars/EV202204_SHANGHAI_LOCKDOWN/_index.csv": "0f36db05281ebd27340fc372baf4dfae4a1c6f2cdb6116172950643de664372e",
+    "bars/EV202308_STAMP_TAX_CUT/300059.csv": "2ee7996b76fea135bc110daeaf5b775182966fadd29fe65537533444414a2dd3",
+    "bars/EV202308_STAMP_TAX_CUT/600030.csv": "151e06c0433e84afea9e7fca4328d47facdd12e4e39dded1410528d9fb020f85",
+    "bars/EV202308_STAMP_TAX_CUT/600519.csv": "1e80c2bf58d66b51763c0d743e10a0e2bfb1419fbb1941ea1c28d4e9ca62ed02",
+    "bars/EV202308_STAMP_TAX_CUT/601318.csv": "d7b22b444fc13e27afb8c45556506c434a28dc925bd04347ba6c290dc5120e19",
+    "bars/EV202308_STAMP_TAX_CUT/_index.csv": "f04c9dbec30d5b83ea8297674569bd8691c469b89e76ab3db5c7829e1a027773",
+    "bars/EV202409_POLICY_RALLY/300059.csv": "db4d13f10765a9ef1b8ecf4719a83659f4c7244e7da96569b147b76f3c64b67b",
+    "bars/EV202409_POLICY_RALLY/300750.csv": "b17f07e72a47c6a13fcf60c1acd62b066fe43bfa6017bc05460140451e050a3f",
+    "bars/EV202409_POLICY_RALLY/600030.csv": "adb122b40e3c057ffca8fb5c102bd11932783ac7937e00290929f55bcba1f5b1",
+    "bars/EV202409_POLICY_RALLY/600519.csv": "8e2c0d64cf8aae83891baeb1aea02dd22cfcf7cac3b5c599735b43594d0f764b",
+    "bars/EV202409_POLICY_RALLY/_index.csv": "a70846fdaa21bd9d60e45cf52f28bbd675ac22bbc0aa59a6aa8214834c60ec1d"
+  }
+}

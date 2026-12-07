@@ -24,10 +24,16 @@ class UserUpdate(BaseModel):
     is_registered: bool | None = None
 
 
-class UserOut(UserBase):
+class UserOut(BaseModel):
+    """用户列表同时包含管理员和选手：选手没有 username，用学号/昵称展示。"""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    username: str | None = None
+    student_no: str | None = None
+    nickname: str | None = None
+    role: str
     is_registered: bool
     balance: float
 

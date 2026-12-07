@@ -6,6 +6,7 @@
     <el-aside width="220px" class="layout-aside">
       <div class="logo">管理员后台</div>
       <el-menu :default-active="route.path" router class="menu">
+        <el-menu-item index="/control">比赛控制</el-menu-item>
         <el-menu-item index="/users">用户管理</el-menu-item>
         <el-menu-item index="/matches">比赛管理</el-menu-item>
         <el-menu-item index="/news">新闻管理</el-menu-item>
