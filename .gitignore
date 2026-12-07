@@ -17,3 +17,12 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 本地环境变量（含邮箱授权码，禁止提交）
+.env
+
+# 邮件整理脚本的本地数据
+邮件自动整理/downloads/
+邮件自动整理/extract_temp/
+邮件自动整理/整理完成/
+邮件自动整理/processed_state.json
