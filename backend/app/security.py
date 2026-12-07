@@ -42,14 +42,24 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def create_access_token(user: User) -> str:
+    return create_token_for(user.id, user.username or "", user.role)
+
+
+def create_token_for(user_id: int, username: str, role: str) -> str:
+    """管理员和选手共用同一份 JWT：sub 都是 users.id。"""
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {
-        "sub": str(user.id),
-        "username": user.username,
-        "role": user.role,
+        "sub": str(user_id),
+        "username": username,
+        "role": role,
         "exp": expire,
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_token(token: str) -> dict:
+    """校验并解出 JWT 载荷；失败抛 jwt.PyJWTError。"""
+    return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
 
 def get_current_user(

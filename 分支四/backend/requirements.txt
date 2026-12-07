@@ -1,7 +1,0 @@
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
-websockets==14.1
-
-# 仅开发/自测需要
-pytest==8.3.4
-httpx==0.28.1

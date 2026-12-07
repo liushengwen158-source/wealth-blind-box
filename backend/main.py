@@ -2,6 +2,7 @@
 # 运行：python -m uvicorn main:app --port 8000
 # 打开 http://127.0.0.1:8000 ，点「开始比赛」，就能看到一回合自己跑完。
 
+import asyncio
 import csv
 import io
 import json
@@ -9,10 +10,13 @@ import random
 import sqlite3
 import threading
 import time
+from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
@@ -20,8 +24,84 @@ import db
 from trading_core import 默认费率, 算费用, 校验, 买入, 卖出, 规则拒绝
 from round_engine import 回合引擎
 
-app = FastAPI()
+# ---- 统一入口：把四个分支的后端合成一个 FastAPI 应用 ----
+from app.database import Base, engine as sqlalchemy_engine
+from app.main import migrate_schema, seed_data
+from app.market.api import (
+    APIError as 行情错误,
+    WSManager,
+    make_market_router,
+    market_ticker,
+)
+from app.market.service import MarketService
+from app.ranking import (
+    RankingConfig,
+    RankingHub,
+    RankingService,
+    RankingStore,
+    build_router as build_ranking_router,
+)
+from app.routers import auth as 管理端认证
+from app.routers import config as 管理端配置
+from app.routers import matches as 管理端比赛
+from app.routers import news as 管理端新闻
+from app.routers import users as 管理端用户
+from app.security import create_token_for, decode_token as 解JWT
+
 db.初始化()
+
+# 行情回放：真实历史数据，供交易模块报价、前端图表和赛事回放共用
+行情服务 = MarketService()
+行情推送 = WSManager()
+行情路由 = make_market_router(行情服务, 行情推送)
+
+# 排行榜：只读同一个 SQLite，定时把榜单推给 /ws/ranking
+榜单配置 = replace(RankingConfig.from_env(), db_path=str(db.数据库文件))
+榜单存储 = RankingStore(榜单配置.db_path)
+榜单服务 = RankingService(榜单存储, 榜单配置)
+榜单推送 = RankingHub(send_timeout_seconds=榜单配置.send_timeout_seconds)
+
+
+@asynccontextmanager
+async def 生命周期(application: FastAPI):
+    # 管理端用 SQLAlchemy 建 matches/news/app_config；交易/行情表由 db.初始化() 建好。
+    Base.metadata.create_all(bind=sqlalchemy_engine)
+    migrate_schema()
+    seed_data()
+
+    停止 = asyncio.Event()
+    任务 = [
+        asyncio.create_task(market_ticker(行情服务, 行情推送), name="market-ticker"),
+        asyncio.create_task(榜单服务.run_pusher(榜单推送, 停止), name="ranking-pusher"),
+    ]
+    try:
+        yield
+    finally:
+        停止.set()
+        for t in 任务:
+            t.cancel()
+        await asyncio.gather(*任务, return_exceptions=True)
+
+
+app = FastAPI(title="财富盲盒 · 统一后端", version="2.0.0", lifespan=生命周期)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 管理端（沿用原来的 /api/auth、/api/users 等路径，前端不用改）
+app.include_router(管理端认证.router)
+app.include_router(管理端用户.router)
+app.include_router(管理端比赛.router)
+app.include_router(管理端配置.router)
+app.include_router(管理端新闻.router)
+# 行情回放（/api/v1/events、/market/*、/ws/market）
+app.include_router(行情路由)
+# 公用排行榜（/api/v1/ranking、/ws/ranking）
+app.include_router(build_ranking_router(榜单服务, 榜单推送, 榜单配置))
 
 北京时间 = timezone(timedelta(hours=8))
 
@@ -63,7 +143,7 @@ def _存比赛状态():
 
 def _载比赛状态():
     """启动时读一次存档。没有存档、或者存档坏了，就当没比过，服务照常起来。"""
-    global 开赛时刻
+    global 开赛时刻, 回合事件id
     c = db.连接()
     try:
         行 = c.execute("SELECT * FROM game_state WHERE id = 1").fetchone()
@@ -84,33 +164,120 @@ def _载比赛状态():
     if 引擎.状态 in ("RUNNING", "PAUSED"):
         日志.append(f"服务重启，已从存档恢复：第 {引擎.回合序号} 回合，剩余 "
                     f"{引擎.剩余毫秒() // 1000} 秒（停机时间按暂停算）")
+        # 存档里没记事件 id 时，按回合顺序重新挑一遍，并把行情接回当前回合
+        if not 回合事件id:
+            回合事件id = [e.id for e in 事件列表()[: max(1, 引擎.总回合数)]]
+        if 引擎.状态 == "RUNNING":
+            _启动回放(引擎.回合序号, max(10, 引擎.剩余毫秒() // 1000))
     return True
 
-# ---------------- 假行情（分支一交付后整块替换） ----------------
-行情表 = {
-    "600030": {"name": "中信证券", "last": 2450, "prevClose": 2450},
-    "601688": {"name": "华泰证券", "last": 1830, "prevClose": 1830},
+# ---------------- 行情：回放引擎驱动，交易读同一份快照 ----------------
+# 行情表是交易模块的唯一报价来源。服务启动时先放两份兜底报价，
+# 比赛开始后由 _同步行情() 用分支一的真实历史数据整体替换。
+行情表: dict[str, dict] = {
+    "600030": {"name": "中信证券", "last": 2450, "prevClose": 2450,
+               "limitUp": 2695, "limitDown": 2205},
+    "601688": {"name": "华泰证券", "last": 1830, "prevClose": 1830,
+               "limitUp": 2013, "limitDown": 1647},
 }
-for _项 in 行情表.values():
-    _项["limitUp"] = int(_项["prevClose"] * 1.1 + 0.5)
-    _项["limitDown"] = int(_项["prevClose"] * 0.9 + 0.5)
 
-事件池 = [
-    {"id": "EV201506_LEVERAGE_CRASH", "title": "2015 年 6 月去杠杆股灾", "date": "2015-06-15",
-     "category": "CRISIS", "dataQuality": "DAILY",
-     "summary": "清查场外配资，杠杆资金撤离，指数快速回落。", "direction": "BEAR"},
-    {"id": "EV202002_PANDEMIC_DROP", "title": "2020 年 2 月疫情冲击", "date": "2020-02-03",
-     "category": "CRISIS", "dataQuality": "DAILY",
-     "summary": "春节后首个交易日大幅低开，随后分化。", "direction": "BEAR"},
-    {"id": "EV202409_POLICY_RALLY", "title": "2024 年 9 月政策转向", "date": "2024-09-24",
-     "category": "POLICY", "dataQuality": "MINUTE",
-     "summary": "一揽子政策落地，成交量快速放大。", "direction": "BULL"},
-]
+回合事件id: list[str] = []          # 每个回合用哪段真实历史，由管理员开赛时决定
+
+
+def 事件列表():
+    return sorted(行情服务.events.values(), key=lambda e: e.day)
+
+
+def _同步行情(event=None, idx=None) -> None:
+    """把回放引擎当前这一分钟的报价写进 行情表。
+
+    没有正在回放的事件时保持兜底报价不动——交易单测正是靠这一点
+    直接改 行情表 来构造涨跌停场景。
+    """
+    if event is None:
+        event = 行情服务.engine.event
+    if event is None:
+        return
+    if idx is None:
+        idx = 行情服务.engine.minute_index
+    try:
+        symbols = 行情服务.symbols_payload(event, idx)["items"]
+        quotes = {q["symbol"]: q for q in 行情服务.quotes(event, event.symbols, idx)["items"]}
+    except Exception:  # noqa: BLE001 - 行情异常不能把交易线程带崩
+        return
+    新表 = {}
+    for item in symbols:
+        q = quotes.get(item["symbol"])
+        if q is None:
+            continue
+        新表[item["symbol"]] = {
+            "name": item["name"],
+            "last": q["last"],
+            "prevClose": q["prevClose"],
+            "limitUp": item["limitUp"],
+            "limitDown": item["limitDown"],
+        }
+    if 新表:
+        with 行情锁:
+            行情表.clear()
+            行情表.update(新表)
 
 
 def 当前事件() -> dict:
-    序号 = max(1, 引擎.回合序号)
-    return 事件池[(序号 - 1) % len(事件池)]
+    """当前回合对应的历史事件（给前端、结算和导出用）。"""
+    event = 行情服务.engine.event
+    if event is None and 回合事件id:
+        序号 = max(1, 引擎.回合序号)
+        event = 行情服务.events.get(回合事件id[min(序号 - 1, len(回合事件id) - 1)])
+    if event is None:
+        所有 = 事件列表()
+        event = 所有[0] if 所有 else None
+    if event is None:
+        return {"id": "", "title": "练习模式", "date": "", "category": "PRACTICE",
+                "dataQuality": "DAILY", "summary": "", "direction": "FLAT"}
+    return {
+        "id": event.id,
+        "title": event.title,
+        "date": event.day.isoformat(),
+        "category": event.category,
+        "dataQuality": event.data_quality,
+        "summary": event.summary,
+        "direction": event.direction,
+    }
+
+
+def 回合事件(回合序号: int) -> dict:
+    """某个回合用的历史事件（导出和成绩页要按回合对回事件）。"""
+    所有 = 事件列表()
+    event = None
+    if 回合事件id:
+        eid = 回合事件id[min(max(1, 回合序号) - 1, len(回合事件id) - 1)]
+        event = 行情服务.events.get(eid)
+    if event is None and 所有:
+        event = 所有[(max(1, 回合序号) - 1) % len(所有)]
+    if event is None:
+        return {"id": "", "title": "练习模式", "date": "", "category": "PRACTICE",
+                "direction": "FLAT", "dataQuality": "DAILY", "summary": ""}
+    return {
+        "id": event.id, "title": event.title, "date": event.day.isoformat(),
+        "category": event.category, "direction": event.direction,
+        "dataQuality": event.data_quality, "summary": event.summary,
+    }
+
+
+def _启动回放(回合序号: int, 秒: int) -> None:
+    """让分支一的重放引擎和交易回合引擎同时开始同一段行情。"""
+    if not 回合事件id:
+        return
+    eid = 回合事件id[min(max(1, 回合序号) - 1, len(回合事件id) - 1)]
+    event = 行情服务.events.get(eid)
+    if event is None:
+        return
+    try:
+        行情服务.engine.start(event, max(10, min(int(秒), 3600)), 1.0)
+        _同步行情()
+    except Exception as e:  # noqa: BLE001
+        日志.append(f"回放启动失败：{type(e).__name__}: {e}")
 
 
 # ---------------- 统一返回结构 ----------------
@@ -122,6 +289,12 @@ def 成功(data):
 def 业务拒绝(_: Request, e: 规则拒绝):
     return JSONResponse(status_code=422,
                         content={"code": e.code, "message": e.message, "data": None})
+
+
+@app.exception_handler(行情错误)
+def 行情接口错误(_: Request, e: 行情错误):
+    return JSONResponse(status_code=e.status,
+                        content={"code": e.code, "message": e.message, "data": e.data})
 
 
 @app.exception_handler(RequestValidationError)
@@ -149,12 +322,20 @@ async def 服务器出错(_: Request, e: Exception):
 
 
 def 认人(authorization: str | None = Header(None)) -> sqlite3.Row:
-    """demo 版登录：token 就是用户 id。参数名必须是英文（HTTP 头名只能是 latin-1）。"""
+    """统一 JWT 认证：管理端和选手端签发的 token 都能用。
+
+    参数名必须是英文（HTTP 头名只能是 latin-1）。兼容旧 demo 的纯数字 token，
+    方便还没改前端的老页面继续调试。
+    """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "未登录")
+    token = authorization.split(" ", 1)[1].strip()
     try:
-        用户id = int(authorization.split(" ", 1)[1])
-    except ValueError:
+        if token.isdigit():
+            用户id = int(token)
+        else:
+            用户id = int(解JWT(token).get("sub", 0))
+    except Exception:  # noqa: BLE001
         raise HTTPException(401, "登录凭证无效")
     c = db.连接()
     用户 = c.execute("SELECT * FROM users WHERE id = ?", (用户id,)).fetchone()
@@ -183,19 +364,46 @@ def 市值(c: sqlite3.Connection, user_id: int) -> int:
                    for r in 仓们 if r["symbol"] in 行情表)
 
 
-# ---------------- 行情波动 + 回合推进（后台线程） ----------------
-def _波动():
-    倾向 = 当前事件()["direction"]
-    with 行情锁:
-        for 项 in 行情表.values():
-            幅度 = 随机.randint(-4, 4)
-            if 倾向 == "BEAR":
-                幅度 -= 1
-            elif 倾向 == "BULL":
-                幅度 += 1
-            变动 = 项["last"] * 幅度 // 1000          # 每次最多千分之五
-            项["last"] = max(1, min(项["last"] + 变动, 项["limitUp"]))
-            项["last"] = max(项["last"], 项["limitDown"])
+# ---------------- 账户快照：给排行榜读 ----------------
+def _更新账户(c: sqlite3.Connection, user_id: int, 写点: bool = False) -> None:
+    """把 users/positions 换算成排行榜需要的 accounts 行。
+
+    排行榜是只读另一个连接，不改交易数据；所以每次成交、行情变化、
+    回合结算后都由交易端主动刷新这张快照表。
+    """
+    用户 = c.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if 用户 is None:
+        return
+    mv = 市值(c, user_id)
+    cash = 用户["cash"]
+    total = cash + mv
+    成交数 = c.execute("SELECT COUNT(*) AS n FROM orders WHERE user_id = ? AND status = 'FILLED'",
+                       (user_id,)).fetchone()["n"]
+    起 = 起始资产.get(user_id, 用户["initial_cash"] or total)
+    now = datetime.now(北京时间).isoformat(timespec="seconds")
+    c.execute(
+        "INSERT OR REPLACE INTO accounts "
+        "(user_id, initial_cash, cash, frozen_cash, market_value, total_assets,"
+        " round_start_equity, trades_count, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (user_id, 用户["initial_cash"], cash, 用户["frozen_cash"], mv, total, 起, 成交数, now),
+    )
+    if 写点:
+        c.execute("INSERT INTO equity_points (user_id, ts, total_assets) VALUES (?,?,?)",
+                  (user_id, now, total))
+
+
+账户打点计数 = 0
+
+
+def _更新全部账户(写点: bool = False) -> None:
+    c = db.连接()
+    try:
+        for u in c.execute("SELECT id FROM users WHERE student_no IS NOT NULL AND student_no <> ''"):
+            _更新账户(c, u["id"], 写点)
+        c.commit()
+    finally:
+        c.close()
 
 
 def _快照起始资产():
@@ -211,9 +419,15 @@ def _结算并推进():
     """当前回合结束：所有人强制平仓 → 结算 → 资金带进下一回合。"""
     序号 = 引擎.回合序号
     _撤销全部挂单()             # 回合结束，没成交的挂单作废，冻结的钱股退回
+    # 行情停在最后一分钟，保证结算价和选手看到的最后一个价格一致
+    try:
+        行情服务.engine.skip()
+    except Exception:  # noqa: BLE001
+        pass
+    _同步行情()
     c = db.连接()
     try:
-        for u in c.execute("SELECT id, cash FROM users").fetchall():
+        for u in c.execute("SELECT id, cash FROM users WHERE student_no IS NOT NULL").fetchall():
             终 = u["cash"] + 市值(c, u["id"])
             起 = 起始资产.get(u["id"], 终)
             # 强制平仓免手续费：市值直接全额变成现金，持仓清零
@@ -226,6 +440,9 @@ def _结算并推进():
                       (u["id"], 序号, 起, 终, 终 - 起,
                        datetime.now(北京时间).isoformat(timespec="seconds")))
         c.commit()
+        for u in c.execute("SELECT id FROM users WHERE student_no IS NOT NULL"):
+            _更新账户(c, u["id"], 写点=True)
+        c.commit()
     finally:
         c.close()
 
@@ -234,6 +451,7 @@ def _结算并推进():
     if 还有下一回合:
         日志.append(f"第 {引擎.回合序号} 回合开始：{当前事件()['title']}")
         _快照起始资产()
+        _启动回放(引擎.回合序号, 引擎.回合毫秒 // 1000)
     else:
         日志.append("整场比赛已结算，可以导出成绩了")
     _存比赛状态()
@@ -277,15 +495,23 @@ def _机器人行动():
 
 
 def _行情线程():
+    global 账户打点计数
     下次存盘 = 0.0
     while True:
         time.sleep(0.3)
         try:
             with 账本锁:
                 if 引擎.状态 == "RUNNING":
-                    _波动()
+                    _同步行情()
                     _机器人行动()
                     _撮合挂单()
+                    # 每 5 秒记一个权益点，排行榜才能算最大回撤
+                    账户打点计数 += 1
+                    if 账户打点计数 >= 16:
+                        _更新全部账户(写点=True)
+                        账户打点计数 = 0
+                    else:
+                        _更新全部账户(写点=False)
                     if 引擎.剩余毫秒() <= 0:
                         _结算并推进()
                 # 每 5 秒把剩余时间刷新一次。只在状态切换时存的话，
@@ -321,22 +547,30 @@ def 比赛状态():
 @app.post("/api/v1/admin/game/practice")
 def 练习模式():
     """不限时的练习场：能一直买卖、不会自动结算。专门用来熟悉操作。"""
-    global 开赛时刻
+    global 开赛时刻, 回合事件id
     with 账本锁:
         c = db.连接()
         try:
-            c.execute("UPDATE users SET cash = initial_cash, frozen_cash = 0")
+            c.execute("UPDATE users SET cash = initial_cash, frozen_cash = 0 "
+                      "WHERE student_no IS NOT NULL")
             c.execute("UPDATE positions SET quantity=0, available_qty=0, frozen_qty=0, avg_cost=0")
             c.execute("DELETE FROM orders")
             c.execute("DELETE FROM round_results")
+            c.execute("DELETE FROM accounts")
+            c.execute("DELETE FROM equity_points")
             c.commit()
         finally:
             c.close()
+        所有 = 事件列表()
+        回合事件id = [所有[0].id] if 所有 else []
         起始资产.clear()
         开赛时刻 = datetime.now(北京时间).isoformat(timespec="seconds")
         日志.clear()
+        行情服务.engine.reset()
         引擎.开赛(总回合数=1, 回合毫秒=24 * 3600 * 1000)     # 24 小时，等于不会结束
+        _启动回放(1, 3600)
         _快照起始资产()
+        _更新全部账户(写点=True)
         日志.append("练习模式开始：不限时，可以随便买卖，不会结算")
         _存比赛状态()
     return 比赛状态()
@@ -345,27 +579,39 @@ def 练习模式():
 class 开赛请求(BaseModel):
     rounds: int = 3
     seconds: int = 120
+    eventIds: list[str] | None = None   # 不传就按时间顺序自动挑真实历史事件
 
 
 @app.post("/api/v1/admin/game/start")
 def 开始比赛(请求: 开赛请求):
-    """demo 里不校验管理员身份。正式版 /admin/** 必须要求 role=ADMIN。"""
-    global 开赛时刻
+    """管理员配置回合数和每回合秒数；行情从对应历史事件真实回放。"""
+    global 开赛时刻, 回合事件id
     with 账本锁:
         c = db.连接()
         try:
-            c.execute("UPDATE users SET cash = initial_cash, frozen_cash = 0")
+            c.execute("UPDATE users SET cash = initial_cash, frozen_cash = 0 "
+                      "WHERE student_no IS NOT NULL")
             c.execute("UPDATE positions SET quantity=0, available_qty=0, frozen_qty=0, avg_cost=0")
             c.execute("DELETE FROM orders")
             c.execute("DELETE FROM round_results")
+            c.execute("DELETE FROM accounts")
+            c.execute("DELETE FROM equity_points")
             c.commit()
         finally:
             c.close()
+        可选 = [e.id for e in 事件列表()]
+        指定 = [i for i in (请求.eventIds or []) if i in 行情服务.events]
+        回合事件id = (指定 or 可选)[: max(1, 请求.rounds)]
+        if not 回合事件id:
+            raise 规则拒绝("NO_EVENT_DATA", "还没有可用的历史事件数据")
         起始资产.clear()
         开赛时刻 = datetime.now(北京时间).isoformat(timespec="seconds")
         日志.clear()
-        引擎.开赛(总回合数=请求.rounds, 回合毫秒=请求.seconds * 1000)
+        行情服务.engine.reset()
+        引擎.开赛(总回合数=请求.rounds, 回合毫秒=max(10, 请求.seconds) * 1000)
+        _启动回放(1, 请求.seconds)
         _快照起始资产()
+        _更新全部账户(写点=True)
         日志.append(f"比赛开始：共 {请求.rounds} 回合，每回合 {请求.seconds} 秒")
         日志.append(f"第 1 回合：{当前事件()['title']}")
         _存比赛状态()
@@ -377,6 +623,10 @@ def 暂停():
     with 账本锁:
         if not 引擎.暂停():
             raise 规则拒绝("ROUND_NOT_RUNNING", "当前不是进行中状态")
+        try:
+            行情服务.engine.pause()
+        except Exception:  # noqa: BLE001
+            pass
         日志.append(f"管理员暂停，剩余 {引擎.剩余毫秒() // 1000} 秒已冻结")
         _存比赛状态()
     return 比赛状态()
@@ -387,6 +637,10 @@ def 继续():
     with 账本锁:
         if not 引擎.继续():
             raise 规则拒绝("ROUND_NOT_RUNNING", "当前不是暂停状态")
+        try:
+            行情服务.engine.resume()
+        except Exception:  # noqa: BLE001
+            pass
         日志.append("管理员继续比赛")
         _存比赛状态()
     return 比赛状态()
@@ -430,22 +684,107 @@ def 结束锁定():
     return 比赛状态()
 
 
-# ---------------- 行情 / 账户 / 交易 ----------------
-@app.get("/api/v1/market/quotes")
-def 行情():
-    with 行情锁:
-        项目 = [{"symbol": k, "name": v["name"], "last": v["last"],
-                "prevClose": v["prevClose"], "limitUp": v["limitUp"],
-                "limitDown": v["limitDown"]} for k, v in 行情表.items()]
-    return 成功({"items": 项目})
-
-
+# ---------------- 账户 / 交易 ----------------
 @app.get("/api/v1/users")
 def 选手列表():
     c = db.连接()
-    结果 = c.execute("SELECT id, student_no, nickname FROM users ORDER BY id").fetchall()
+    结果 = c.execute("SELECT id, student_no, nickname FROM users "
+                     "WHERE student_no IS NOT NULL ORDER BY id").fetchall()
     c.close()
     return 成功([dict(r) for r in 结果])
+
+
+# ---------------- 选手登录（和管理端共用 users 表 + JWT） ----------------
+class 选手登录请求(BaseModel):
+    studentNo: str
+    nickname: str
+
+
+def _选手信息(行: sqlite3.Row) -> dict:
+    return {
+        "id": 行["id"],
+        "studentNo": 行["student_no"],
+        "nickname": 行["nickname"],
+        "role": 行["role"],
+        "status": 行["status"],
+    }
+
+
+@app.post("/api/v1/auth/login")
+def 选手登录(请求: 选手登录请求):
+    """学号 + 昵称登录；第一次登录自动建选手账户。"""
+    学号 = 请求.studentNo.strip()
+    昵称 = 请求.nickname.strip()
+    if not 学号 or not 昵称:
+        raise 规则拒绝("BAD_REQUEST", "学号和昵称都不能为空")
+    c = db.连接()
+    try:
+        行 = c.execute("SELECT * FROM users WHERE student_no = ?", (学号,)).fetchone()
+        if 行 is None:
+            开赛资金 = 10_000_000
+            c.execute(
+                "INSERT INTO users (student_no, nickname, cash, initial_cash, role, status) "
+                "VALUES (?, ?, ?, ?, 'PLAYER', 'ACTIVE')",
+                (学号, 昵称, 开赛资金, 开赛资金),
+            )
+            c.execute(
+                "INSERT OR IGNORE INTO accounts "
+                "(user_id, initial_cash, cash, frozen_cash, market_value, total_assets,"
+                " round_start_equity, trades_count, updated_at) "
+                "SELECT id, initial_cash, cash, 0, 0, cash, initial_cash, 0, '' "
+                "FROM users WHERE student_no = ?",
+                (学号,),
+            )
+            c.commit()
+            行 = c.execute("SELECT * FROM users WHERE student_no = ?", (学号,)).fetchone()
+        elif 行["nickname"] != 昵称:
+            c.execute("UPDATE users SET nickname = ? WHERE id = ?", (昵称, 行["id"]))
+            c.commit()
+            行 = c.execute("SELECT * FROM users WHERE id = ?", (行["id"],)).fetchone()
+        token = create_token_for(行["id"], 学号, 行["role"] or "PLAYER")
+        return 成功({"token": token, "user": _选手信息(行)})
+    finally:
+        c.close()
+
+
+@app.get("/api/v1/auth/me")
+def 我是谁(用户: sqlite3.Row = Depends(认人)):
+    return 成功(_选手信息(用户))
+
+
+@app.get("/api/v1/seat/me")
+def 我的座位(用户: sqlite3.Row = Depends(认人)):
+    return 成功({"seatNo": 用户["id"], "status": "ACTIVE"})
+
+
+# ---------------- 小接口：资讯 / 盲盒 ----------------
+@app.get("/api/v1/news")
+def 选手新闻():
+    c = db.连接()
+    try:
+        rows = c.execute("SELECT id, title, content, published_at FROM news "
+                         "ORDER BY id DESC LIMIT 50").fetchall()
+    except sqlite3.Error:
+        rows = []
+    finally:
+        c.close()
+    return 成功({"items": [
+        {"id": r["id"], "title": r["title"],
+         "summary": (r["content"] or "")[:160], "content": r["content"],
+         "ts": r["published_at"], "source": "赛事组委会"}
+        for r in rows
+    ]})
+
+
+@app.get("/api/v1/boxes/me")
+def 我的盲盒(_: sqlite3.Row = Depends(认人)):
+    # 盲盒是活动包装层；交易/排行榜不依赖它，当前场次不发放盲盒。
+    return 成功({"box": None})
+
+
+@app.post("/api/v1/boxes/open")
+def 开盲盒(_: sqlite3.Row = Depends(认人)):
+    raise 规则拒绝("BOX_NOT_AVAILABLE", "本场没有可开启的盲盒")
 
 
 @app.get("/api/v1/account")
@@ -580,6 +919,7 @@ def _下单(c: sqlite3.Connection, 用户id: int, 请求: 下单请求) -> dict:
                 c.execute("UPDATE positions SET available_qty = available_qty - ?,"
                           " frozen_qty = frozen_qty + ? WHERE user_id = ? AND symbol = ?",
                           (请求.quantity, 请求.quantity, 用户id, 请求.symbol))
+            _更新账户(c, 用户id)
             c.commit()
         except sqlite3.IntegrityError:
             raise 规则拒绝("DUPLICATE_CLIENT_ORDER_ID", "重复的下单请求")
@@ -612,6 +952,7 @@ def _下单(c: sqlite3.Connection, 用户id: int, 请求: 下单请求) -> dict:
     c.execute("UPDATE positions SET quantity=?, available_qty=?, avg_cost=? "
               "WHERE user_id=? AND symbol=?",
               (新持股, 新可卖, 新成本, 用户id, 请求.symbol))
+    _更新账户(c, 用户id)
     c.commit()
     return {"orderId": _单号(新id), "status": "FILLED", "filledQty": 请求.quantity,
             "avgPrice": 市价, "fee": 费.佣金, "tax": 费.印花税, "transferFee": 费.过户费}
@@ -812,6 +1153,7 @@ def _撮合挂单():
 
             c.execute("UPDATE orders SET status = 'FILLED', filled_qty = ?, fee = ?,"
                       " frozen_amount = 0 WHERE id = ?", (数量, 费.合计, 单["id"]))
+            _更新账户(c, 单["user_id"])
             日志.append(f"挂单成交：{单['order_id']} 按市价 {市价} 成交 {数量} 股")
         c.commit()
     finally:
@@ -835,6 +1177,7 @@ def _撤销全部挂单():
         c.commit()
     finally:
         c.close()
+    _更新全部账户()
 
 
 @app.post("/api/v1/debug/next_day")
@@ -849,11 +1192,14 @@ def 下一交易日(用户: sqlite3.Row = Depends(认人)):
     return 成功({"ok": True})
 
 
-@app.get("/api/v1/ranking")
+# 排行榜统一走 app/ranking 模块（GET /api/v1/ranking、WS /ws/ranking），
+# 交易端只负责把 accounts / equity_points 写准，不再自己算一份。
+# 下面这个纯函数保留给单测直接调用，不注册成路由，避免和排行榜模块抢同一个路径。
 def 排行榜():
     c = db.连接()
     try:
-        结果 = c.execute("SELECT id, nickname, cash, initial_cash FROM users").fetchall()
+        结果 = c.execute("SELECT id, nickname, cash, initial_cash FROM users "
+                         "WHERE student_no IS NOT NULL").fetchall()
         成交数 = {r["user_id"]: r["n"] for r in c.execute(
             "SELECT user_id, COUNT(*) AS n FROM orders WHERE status = 'FILLED' "
             "GROUP BY user_id").fetchall()}
@@ -869,8 +1215,6 @@ def 排行榜():
             })
     finally:
         c.close()
-    # 契约：按累计收益率排，并列先比最大回撤再比交易次数。
-    # 最大回撤还没算（要历史资产序列），先退一步用交易次数作次级顺序，并列时至少是确定的。
     榜.sort(key=lambda x: (x["returnPct"], x["trades"]), reverse=True)
     for i, 项 in enumerate(榜, 1):
         项["rank"] = i
@@ -888,7 +1232,7 @@ def 我的成绩(用户: sqlite3.Row = Depends(认人)):
         总 = 用户["cash"] + 市值(c, 用户["id"])
         return 成功({
             "rounds": [{"roundIndex": r["round_index"],
-                        "eventId": 事件池[(r["round_index"] - 1) % len(事件池)]["id"],
+                        "eventId": 回合事件(r["round_index"])["id"],
                         "startEquity": r["start_equity"],
                         "endEquity": r["end_equity"],
                         "pnl": r["pnl"],
@@ -930,7 +1274,7 @@ def 导出成绩(type: str = "results"):
             表头 = ["回合", "学号", "昵称", "事件", "期初资产(元)", "期末资产(元)",
                     "盈亏(元)", "收益率", "强制平仓", "结算时刻"]
             行们 = [[r["round_index"], r["student_no"], r["nickname"],
-                     事件池[(r["round_index"] - 1) % len(事件池)]["title"],
+                     回合事件(r["round_index"])["title"],
                      _元(r["start_equity"]), _元(r["end_equity"]), _元(r["pnl"]),
                      f"{r['pnl'] / r['start_equity'] * 100:.2f}%" if r["start_equity"] else "0.00%",
                      "是" if r["forced_close"] else "否", r["settled_at"] or ""]
@@ -958,8 +1302,8 @@ def 导出成绩(type: str = "results"):
 
         elif 类型 == "events":
             表头 = ["事件编码", "标题", "日期", "类别", "方向", "数据精度", "摘要"]
-            行们 = [[e["id"], e["title"], e["date"], e["category"], e["direction"],
-                     e["dataQuality"], e["summary"]] for e in 事件池]
+            行们 = [[e.id, e.title, e.day.isoformat(), e.category, e.direction,
+                     e.data_quality, e.summary] for e in 事件列表()]
 
         else:
             raise 规则拒绝("NOT_FOUND", "type 只能是 results / trades / orders / events")

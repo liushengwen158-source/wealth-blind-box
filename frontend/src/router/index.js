@@ -17,6 +17,12 @@ const routes = [
     meta: { title: '用户管理' },
   },
   {
+    path: '/control',
+    name: 'control',
+    component: () => import('../views/GameControl.vue'),
+    meta: { title: '比赛控制' },
+  },
+  {
     path: '/matches',
     name: 'matches',
     component: () => import('../views/MatchManage.vue'),

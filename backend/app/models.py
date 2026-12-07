@@ -10,10 +10,20 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    username: Mapped[str] = mapped_column(
-        String(50), unique=True, index=True, nullable=False
+    # 管理员用 username 登录；选手用 student_no 登录，两个字段都可以为空。
+    username: Mapped[str | None] = mapped_column(
+        String(50), unique=True, index=True, nullable=True
     )
+    student_no: Mapped[str | None] = mapped_column(
+        String(50), unique=True, index=True, nullable=True
+    )
+    nickname: Mapped[str] = mapped_column(String(50), nullable=False, default="")
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="user")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="ACTIVE")
+    # 选手资金（单位：分）。管理端 balance 仍用元，两者互不影响。
+    cash: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    initial_cash: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    frozen_cash: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # 报名状态
     is_registered: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False

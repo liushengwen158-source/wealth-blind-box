@@ -7,7 +7,26 @@
 import pathlib
 import tempfile
 
+import pytest
+
 import db
 
 db.数据库文件 = pathlib.Path(tempfile.mkdtemp(prefix="wb_test_")) / "t.db"
 db.初始化()
+
+
+@pytest.fixture(autouse=True)
+def _恢复兜底行情():
+    """单测直接改 行情表 构造价格；每个用例开始前把回放和报价恢复成固定值。"""
+    import main as S
+
+    S.行情服务.engine.reset()
+    S.回合事件id = []
+    S.行情表.clear()
+    S.行情表.update({
+        "600030": {"name": "中信证券", "last": 2450, "prevClose": 2450,
+                   "limitUp": 2695, "limitDown": 2205},
+        "601688": {"name": "华泰证券", "last": 1830, "prevClose": 1830,
+                   "limitUp": 2013, "limitDown": 1647},
+    })
+    yield

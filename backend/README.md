@@ -1,15 +1,15 @@
-# 交易 + 赛制 + 结算（分支二 `feat/trade-core` 的后端）
+# 统一后端（交易 + 行情回放 + 排行榜 + 管理端接口）
 
-这个目录只负责 README 里分给分支二的三件事：**交易规则、回合推进、回合结算**。
-行情回放（分支一）、选手端页面（分支三）、排行榜（分支四）、后台（分支五）不在这里实现。
+合并后只保留一个 FastAPI 进程：`main.py` 是唯一入口，`app/` 下按来源分模块挂载。
+交易规则、回合推进和结算仍由 `trading_core.py` / `round_engine.py` 负责。
 
 ## 怎么跑起来
 
 ```bash
 cd backend
 pip install -r requirements.txt
-uvicorn main:app --port 8000        # 打开 http://127.0.0.1:8000
-pytest -q                           # 跑自测，45 项
+python -m uvicorn main:app --port 8000    # http://127.0.0.1:8000/docs
+pytest -q                                 # 跑交易/接口自测
 ```
 
 第一次启动会自动建 `wealth.db` 并塞 3 个测试选手（小王 / 小李 / 小张），每人 10 万元。
@@ -22,7 +22,11 @@ pytest -q                           # 跑自测，45 项
 | `trading_core.py` | 纯计算：手续费、买卖后的现金/持仓/成本。**不碰数据库**，所以能单独测 |
 | `round_engine.py` | 回合状态机：第几回合、还剩几毫秒、暂停/继续/结算/锁定。**不碰数据库** |
 | `db.py` | 建表、连接、老库补列、锁冲突重试 |
-| `main.py` | 所有 HTTP 接口 + 一个自己用的演示页面（页面只是方便手点，分支三交付后删掉） |
+| `main.py` | 唯一入口：交易接口 + 挂载 `app/market`、`app/ranking`、`app/routers` |
+| `app/market/` | 分支一：真实历史事件与行情回放（HTTP + WebSocket） |
+| `app/ranking/` | 分支四：公用实时排行榜（只读同一 SQLite） |
+| `app/routers/` | 分支五：管理员登录、用户、比赛、配置、新闻接口 |
+| `data/` | 行情 CSV、`events.json` 等真实历史数据 |
 | `test_restart_export.py` | 专测「重启后接着跑」和「导出 CSV」两个最容易假装的功能 |
 | `conftest.py` + `test_*.py` | 自测。用临时数据库，不会弄脏 `wealth.db` |
 
@@ -39,7 +43,7 @@ pytest -q                           # 跑自测，45 项
 | `GET /api/v1/account` | 资产总览：现金、冻结、市值、总资产、收益率 |
 | `GET /api/v1/account/equity` | 资产曲线 `points[{ts,totalAssets}]` |
 | `GET /api/v1/results/me` | 每回合成绩 + 最终成绩 |
-| `GET /api/v1/ranking` | 排行榜（按收益率排） |
+| `GET /api/v1/ranking` | 公用排行榜（由 `app/ranking` 提供，按收益率排） |
 | `POST /api/v1/admin/game/start` | 开赛，体里给 `rounds`、`seconds` |
 | `POST /api/v1/admin/game/pause` `resume` `skip` | 暂停 / 继续 / 跳过本回合 |
 | `POST /api/v1/admin/game/settle` | 立刻结束整场并结算 |
@@ -77,14 +81,17 @@ pytest -q                           # 跑自测，45 项
 
 ## 和 `docs/api.md` 的差异（必须知道的几处）
 
-这几处是演示版有意简化的，正式联调前需要补或改，**改动前请在群里同步，按文档第 14 节的变更规则走**：
+合并后已经统一的部分：
 
-1. **没有 `/auth/login`**。现在 `Authorization: Bearer <用户id>`，token 直接就是整数 id。属于分支三/五的活，那边做好后把 `认人()` 换掉即可，签名的依赖注入点只有一处。
-2. **行情是内存里的假数据**（`main.py` 顶部 `行情表`，4 只票，价格随机游走）。分支一的 `feat/market-event` 交付后，把 `行情表` 换成读它的接口/CSV 即可，交易侧不用改。
-3. **没有 WebSocket**（`/ws/market`、`/ws/me` 等）。现在是页面 3 秒轮询，分支三/四接了 WS 之后可以把轮询去掉。
-4. **`/admin/**`（含导出）没有校验 `role=ADMIN`**，任何人能调。正式版必须加，否则选手能自己给自己开赛、把所有人成绩导走。
-5. **没做盲盒（`/boxes`）和新闻（`/news`）**，不在分支二范围内。
-6. **排行榜的并列规则**只做到「收益率 → 交易次数」，最大回撤还没算（要历史资产序列，等曲线数据齐了再补）。
+1. **登录**：管理端和选手端都签发同一套 JWT（`app/security.py`），`认人()` 用 `sub` 找到 `users.id`；旧的纯数字 token 仍兼容。
+2. **行情**：交易报价来自分支一 `MarketService` 的当前回放分钟，不再随机游走。
+3. **WebSocket**：`/api/v1/ws/market`、`/ws/game`、`/ws/ranking` 均已提供；选手页仍有轮询兜底。
+4. **数据库**：管理端、交易、排行榜共用 `backend/wealth.db`；交易端负责写 `accounts` / `equity_points`，排行榜只读。
+5. **盲盒 / 新闻**：盲盒接口返回空盒（本场不发放）；新闻读取管理端维护的新闻表。
+
+仍保留的演示简化：
+
+- **`/api/v1/admin/**`（含导出）没有校验 `role=ADMIN`**，正式部署前必须加，否则选手能自己开赛、导走成绩。
 
 ## 状态机（画页面的同学按这个来）
 

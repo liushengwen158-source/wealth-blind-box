@@ -8,13 +8,21 @@ from pathlib import Path
 数据库文件 = Path(__file__).with_name("wealth.db")
 
 建表语句 = """
+-- 统一用户表：既放管理员（username/password_hash），也放选手（student_no/nickname）。
+-- 选手和管理员共用一张表，登录后才能用同一套 JWT 访问交易、行情和排行榜。
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    student_no    TEXT UNIQUE NOT NULL,
-    nickname      TEXT NOT NULL,
-    cash          INTEGER NOT NULL,        -- 现金（分）。注意：含被冻结的部分
-    initial_cash  INTEGER NOT NULL,        -- 开赛资金（分）
-    frozen_cash   INTEGER NOT NULL DEFAULT 0   -- cash 里被挂单冻住的部分，不是额外加的钱
+    student_no    TEXT UNIQUE,
+    nickname      TEXT NOT NULL DEFAULT '',
+    cash          INTEGER NOT NULL DEFAULT 0,        -- 现金（分）。注意：含被冻结的部分
+    initial_cash  INTEGER NOT NULL DEFAULT 0,        -- 开赛资金（分）
+    frozen_cash   INTEGER NOT NULL DEFAULT 0,        -- cash 里被挂单冻住的部分
+    username      TEXT UNIQUE,
+    role          TEXT NOT NULL DEFAULT 'user',      -- admin / editor / user / PLAYER
+    is_registered INTEGER NOT NULL DEFAULT 0,
+    balance       REAL NOT NULL DEFAULT 0,
+    password_hash TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'ACTIVE'
 );
 
 CREATE TABLE IF NOT EXISTS positions (
@@ -55,6 +63,28 @@ CREATE TABLE IF NOT EXISTS round_results (
     forced_close INTEGER NOT NULL DEFAULT 1,
     settled_at   TEXT NOT NULL DEFAULT '',   -- 这一回合结算的真实时刻，资产曲线的横轴要用
     PRIMARY KEY (user_id, round_index)
+);
+
+-- 排行榜读取用的账户快照。交易模块在成交、行情变化、回合结算后更新。
+-- 与 users.cash/positions 不重复记账，只是把它们换算成排行榜要看的字段。
+CREATE TABLE IF NOT EXISTS accounts (
+    user_id            INTEGER PRIMARY KEY,
+    initial_cash       INTEGER NOT NULL DEFAULT 0,
+    cash               INTEGER NOT NULL DEFAULT 0,
+    frozen_cash        INTEGER NOT NULL DEFAULT 0,
+    market_value       INTEGER NOT NULL DEFAULT 0,
+    total_assets       INTEGER NOT NULL DEFAULT 0,
+    round_start_equity INTEGER NOT NULL DEFAULT 0,
+    trades_count       INTEGER NOT NULL DEFAULT 0,
+    updated_at         TEXT    NOT NULL DEFAULT ''
+);
+
+-- 资产曲线打点：排行榜用它算最大回撤（并列名次的第二关键字）。
+CREATE TABLE IF NOT EXISTS equity_points (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL,
+    ts           TEXT    NOT NULL,
+    total_assets INTEGER NOT NULL
 );
 
 -- 只有一行（id 恒为 1）：把「比赛进行到哪」存下来，服务重启后能接着跑。
@@ -137,13 +167,28 @@ def 初始化():
               "WHERE order_id IS NULL OR order_id = ''")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_id ON orders(order_id)")
     c.commit()
+    # 老库升级：把之前只存在于交易模块的字段补齐（管理员/排行榜要用）
+    _补列(c, "users", [
+        ("student_no", "TEXT"),
+        ("nickname", "TEXT NOT NULL DEFAULT ''"),
+        ("cash", "INTEGER NOT NULL DEFAULT 0"),
+        ("initial_cash", "INTEGER NOT NULL DEFAULT 0"),
+        ("username", "TEXT"),
+        ("role", "TEXT NOT NULL DEFAULT 'user'"),
+        ("is_registered", "INTEGER NOT NULL DEFAULT 0"),
+        ("balance", "REAL NOT NULL DEFAULT 0"),
+        ("password_hash", "TEXT NOT NULL DEFAULT ''"),
+        ("status", "TEXT NOT NULL DEFAULT 'ACTIVE'"),
+    ])
+
     已有 = c.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
     if 已有 == 0:
         开赛资金 = 10_000_000      # 10 万元
         选手 = [("20260001", "小王"), ("20260002", "小李"), ("20260003", "小张")]
         for 学号, 昵称 in 选手:
             c.execute(
-                "INSERT INTO users (student_no, nickname, cash, initial_cash) VALUES (?, ?, ?, ?)",
+                "INSERT INTO users (student_no, nickname, cash, initial_cash, role, status) "
+                "VALUES (?, ?, ?, ?, 'PLAYER', 'ACTIVE')",
                 (学号, 昵称, 开赛资金, 开赛资金),
             )
             c.execute(
@@ -152,4 +197,18 @@ def 初始化():
                 (学号,),
             )
         c.commit()
+
+    # 有学号的都是选手，排行榜只统计 role='PLAYER' 且 status='ACTIVE' 的人
+    c.execute("UPDATE users SET role = 'PLAYER', status = 'ACTIVE' "
+              "WHERE student_no IS NOT NULL AND student_no <> '' "
+              "AND role NOT IN ('admin', 'editor')")
+    # 给每个选手补一行 accounts，排行榜和结算都要用
+    c.execute(
+        "INSERT OR IGNORE INTO accounts "
+        "(user_id, initial_cash, cash, frozen_cash, market_value, total_assets,"
+        " round_start_equity, trades_count, updated_at) "
+        "SELECT id, initial_cash, cash, frozen_cash, 0, cash + frozen_cash,"
+        "       initial_cash, 0, '' FROM users WHERE student_no IS NOT NULL AND student_no <> ''"
+    )
+    c.commit()
     c.close()
