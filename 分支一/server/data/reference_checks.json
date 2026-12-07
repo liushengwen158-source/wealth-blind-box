@@ -1,0 +1,124 @@
+{
+  "note": "交叉校验点：个股收盘价来自同花顺个股历史行情（豆包官方合作数据库），指数收盘与涨跌幅来自上交所公开行情。用于验证本地 CSV 与真实行情一致，而不是自己跟自己比。",
+  "checkedAt": "2026-12-04",
+  "stocks": [
+    {
+      "eventId": "EV200809_STAMP_TAX",
+      "symbol": "600030",
+      "date": "2008-09-19",
+      "close": 17.88,
+      "source": "同花顺"
+    },
+    {
+      "eventId": "EV200809_STAMP_TAX",
+      "symbol": "601318",
+      "date": "2008-09-19",
+      "close": 33.73,
+      "source": "同花顺"
+    },
+    {
+      "eventId": "EV200809_STAMP_TAX",
+      "symbol": "600519",
+      "date": "2008-09-19",
+      "close": 132.9,
+      "source": "同花顺"
+    },
+    {
+      "eventId": "EV201506_LEVERAGE_CRASH",
+      "symbol": "600030",
+      "date": "2015-06-15",
+      "close": 31.15,
+      "source": "同花顺"
+    },
+    {
+      "eventId": "EV201506_LEVERAGE_CRASH",
+      "symbol": "601318",
+      "date": "2015-06-15",
+      "close": 86.98,
+      "source": "同花顺"
+    },
+    {
+      "eventId": "EV201506_LEVERAGE_CRASH",
+      "symbol": "600030",
+      "date": "2015-06-19",
+      "close": 28.34,
+      "source": "同花顺"
+    },
+    {
+      "eventId": "EV202409_POLICY_RALLY",
+      "symbol": "600519",
+      "date": "2024-09-30",
+      "close": 1748.0,
+      "source": "同花顺"
+    },
+    {
+      "eventId": "EV201506_LEVERAGE_CRASH",
+      "symbol": "300059",
+      "date": "2015-06-19",
+      "close": 75.0,
+      "source": "同花顺"
+    }
+  ],
+  "index": [
+    {
+      "eventId": "EV200809_STAMP_TAX",
+      "date": "2008-09-19",
+      "close": 2075.091,
+      "dayPct": 0.0945
+    },
+    {
+      "eventId": "EV201306_CASH_CRUNCH",
+      "date": "2013-06-24",
+      "close": 1963.235,
+      "dayPct": -0.053
+    },
+    {
+      "eventId": "EV201506_LEVERAGE_CRASH",
+      "date": "2015-06-19",
+      "close": 4478.364,
+      "weekPct": -0.1332
+    },
+    {
+      "eventId": "EV201508_BLACK_MONDAY",
+      "date": "2015-08-24",
+      "close": 3209.905,
+      "dayPct": -0.0849
+    },
+    {
+      "eventId": "EV201601_CIRCUIT_BREAKER",
+      "date": "2016-01-04",
+      "close": 3296.258,
+      "dayPct": -0.0686
+    },
+    {
+      "eventId": "EV201901_RRR_CUT",
+      "date": "2019-01-04",
+      "close": 2514.868,
+      "dayPct": 0.0205
+    },
+    {
+      "eventId": "EV202002_PANDEMIC",
+      "date": "2020-02-03",
+      "close": 2746.606,
+      "dayPct": -0.0772
+    },
+    {
+      "eventId": "EV202204_SHANGHAI_LOCKDOWN",
+      "date": "2022-04-25",
+      "close": 2928.512,
+      "dayPct": -0.0513
+    },
+    {
+      "eventId": "EV202308_STAMP_TAX_CUT",
+      "date": "2023-08-28",
+      "close": 3098.636,
+      "dayPct": 0.0113
+    },
+    {
+      "eventId": "EV202409_POLICY_RALLY",
+      "date": "2024-09-30",
+      "close": 3336.497,
+      "dayPct": 0.0806
+    }
+  ]
+}

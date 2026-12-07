@@ -1,14 +1,21 @@
 # Python
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
 
 # 数据库（本地数据，不纳入版本管理）
 *.db
+*.db-wal
+*.db-shm
 
 # Node
 node_modules/
 dist/
 .vite/
+npm-debug.log*
 
 # 备份包
 *.zip
@@ -17,9 +24,13 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
+.idea/
 
-# 本地环境变量（含邮箱授权码，禁止提交）
+# 本地环境变量
 .env
+
+# 行情下载缓存
+分支一/server/tools/.cache/
 
 # 邮件整理脚本的本地数据
 邮件自动整理/downloads/
