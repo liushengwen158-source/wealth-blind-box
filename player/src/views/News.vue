@@ -5,7 +5,7 @@
       :closable="false"
       show-icon
       title="历史重演，仅用于教学"
-      description="以下新闻均为真实历史摘要，不改变当前行情，不构成任何投资建议。"
+      description="以下为历史真实摘要，随本回合行情推进逐步放出；已经出现过的新闻和已结束回合的新闻都会一直保留，不改变行情，不构成投资建议。"
       style="margin-bottom: 16px"
     />
 
@@ -13,36 +13,49 @@
       <article v-for="item in news" :key="item.id" class="news-item">
         <div class="news-head">
           <span class="news-title">{{ item.title }}</span>
-          <el-tag size="small" type="info">{{ item.eventId }}</el-tag>
+          <el-tag v-if="item.round" size="small" :type="item.finished ? 'info' : 'success'">
+            第 {{ item.round }} 回合{{ item.finished ? ' · 已结束' : ' · 进行中' }}
+          </el-tag>
+          <el-tag size="small" type="info">{{ item.date || fmtDateTime(item.ts) }}</el-tag>
         </div>
         <p class="news-summary">{{ item.summary }}</p>
         <div class="news-meta">
-          <span>{{ fmtDateTime(item.ts) }}</span>
+          <span v-if="item.eventTitle">{{ item.eventTitle }}</span>
+          <span v-if="simDate">模拟日期：{{ simDate }}</span>
           <span>来源：{{ item.source }}</span>
         </div>
       </article>
-      <el-empty v-if="!news.length" description="暂无新闻" />
+      <el-empty v-if="!news.length" description="还没有新闻，开赛后随行情推进陆续放出" />
     </section>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { newsApi } from '@/api/modules.js'
 import { fmtDateTime } from '@/utils/format.js'
 
 const news = ref([])
+const simDate = ref('')
+let timer = null
 
 async function loadNews() {
   try {
     const data = await newsApi.list()
     news.value = data.items || []
+    simDate.value = data.simDate || ''
   } catch (e) {
     news.value = []
   }
 }
 
-onMounted(loadNews)
+onMounted(() => {
+  loadNews()
+  // 回放推进时新新闻会自动出现，20 秒拉一次就够
+  timer = setInterval(loadNews, 20000)
+})
+
+onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <style scoped>

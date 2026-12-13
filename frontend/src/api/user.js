@@ -24,3 +24,8 @@ export function deleteUser(id) {
 export function grantInitialCapital() {
   return request.post('/users/grant-initial-capital')
 }
+
+/** 导出用户列表 CSV（沿用当前筛选条件，返回 Blob） */
+export function exportUsers(params) {
+  return request.get('/users/export', { params, responseType: 'blob' })
+}

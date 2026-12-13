@@ -31,6 +31,22 @@
       <el-table-column label="当前轮次" width="110" align="center">
         <template #default="{ row }">第 {{ row.current_round }} 轮</template>
       </el-table-column>
+      <el-table-column label="赛制" width="160" align="center">
+        <template #default="{ row }">
+          {{ row.rounds || 1 }} 回合 × {{ Math.round((row.round_seconds || 120) / 60) }} 分钟
+        </template>
+      </el-table-column>
+      <el-table-column label="预计结束时间" width="180" align="center">
+        <template #default="{ row }">{{ rowExpectedEnd(row) }}</template>
+      </el-table-column>
+      <el-table-column label="邀请码" width="130" align="center">
+        <template #default="{ row }">
+          <el-tag v-if="row.invite_code" type="success" disable-transitions>
+            {{ row.invite_code }}
+          </el-tag>
+          <span v-else class="form-tip">未设置</span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" width="360" align="center" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
@@ -108,6 +124,38 @@
             style="width: 100%"
           />
         </el-form-item>
+        <el-form-item label="回合数" prop="rounds">
+          <el-input-number
+            v-model="form.rounds"
+            :min="1"
+            :max="50"
+            controls-position="right"
+            style="width: 160px"
+          />
+        </el-form-item>
+        <el-form-item label="每回合时长" prop="round_minutes">
+          <el-input-number
+            v-model="form.round_minutes"
+            :min="1"
+            :max="720"
+            :step="5"
+            controls-position="right"
+            style="width: 160px"
+          />
+          <span class="form-tip unit">分钟</span>
+        </el-form-item>
+        <el-form-item label="预计结束时间">
+          <span class="expected-end">{{ expectedEnd }}</span>
+          <span class="form-tip unit">按连续比赛估算，22:00–08:00 休市暂停会顺延</span>
+        </el-form-item>
+        <el-form-item label="邀请码" prop="invite_code">
+          <el-input
+            v-model="form.invite_code"
+            placeholder="选手端凭这个邀请码加入本场比赛"
+            maxlength="32"
+            clearable
+          />
+        </el-form-item>
         <el-form-item label="当前轮次" prop="current_round">
           <el-input-number
             v-model="form.current_round"
@@ -172,8 +220,35 @@ const form = reactive({
   name: '',
   start_time: '',
   current_round: 1,
+  rounds: 3,
+  round_minutes: 30,
+  invite_code: '',
 })
 const isEdit = computed(() => form.id !== null)
+
+function toDateTime(value) {
+  if (!value) return '-'
+  const d = new Date(String(value).replace(' ', 'T'))
+  if (Number.isNaN(d.getTime())) return '-'
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+// 预计结束时间 = 开始时间 + 回合数 × 每回合分钟数，实时跟着表单变化
+const expectedEnd = computed(() => {
+  if (!form.start_time) return '-'
+  const start = new Date(String(form.start_time).replace(' ', 'T'))
+  if (Number.isNaN(start.getTime())) return '-'
+  return toDateTime(new Date(start.getTime() + form.rounds * form.round_minutes * 60000))
+})
+
+function rowExpectedEnd(row) {
+  const start = new Date(String(row.start_time || '').replace(' ', 'T'))
+  if (Number.isNaN(start.getTime())) return '-'
+  return toDateTime(
+    new Date(start.getTime() + (row.rounds || 1) * (row.round_seconds || 120) * 1000)
+  )
+}
 
 const rules = {
   name: [
@@ -181,6 +256,9 @@ const rules = {
     { min: 2, max: 100, message: '比赛名称长度为 2-100 个字符', trigger: 'blur' },
   ],
   start_time: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
+  rounds: [{ required: true, message: '请输入回合数', trigger: 'change' }],
+  round_minutes: [{ required: true, message: '请输入每回合时长', trigger: 'change' }],
+  invite_code: [{ required: true, message: '请输入邀请码', trigger: 'blur' }],
   current_round: [{ required: true, message: '请输入当前轮次', trigger: 'change' }],
 }
 
@@ -208,6 +286,9 @@ function openCreate() {
   form.name = ''
   form.start_time = ''
   form.current_round = 1
+  form.rounds = 3
+  form.round_minutes = 30
+  form.invite_code = ''
   dialogVisible.value = true
 }
 
@@ -216,6 +297,9 @@ function openEdit(row) {
   form.name = row.name
   form.start_time = formatTime(row.start_time)
   form.current_round = row.current_round
+  form.rounds = row.rounds || 1
+  form.round_minutes = Math.max(1, Math.round((row.round_seconds || 120) / 60))
+  form.invite_code = row.invite_code || ''
   dialogVisible.value = true
 }
 
@@ -233,6 +317,9 @@ async function handleSubmit() {
       name: form.name.trim(),
       start_time: form.start_time,
       current_round: form.current_round,
+      rounds: form.rounds,
+      round_seconds: form.round_minutes * 60,
+      invite_code: form.invite_code.trim(),
     }
     if (isEdit.value) {
       await updateMatch(form.id, payload)
@@ -310,5 +397,14 @@ onMounted(loadMatches)
 .form-tip {
   color: #909399;
   font-size: 12px;
+}
+
+.unit {
+  margin-left: 8px;
+}
+
+.expected-end {
+  color: #303133;
+  font-weight: 600;
 }
 </style>

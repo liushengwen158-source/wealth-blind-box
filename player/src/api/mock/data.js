@@ -172,15 +172,6 @@ export function mockKline(symbol) {
   return { symbol, period: '1d', bars: buildKline(symbol) }
 }
 
-export const mockBox = {
-  box: {
-    id: 3,
-    status: 'UNOPENED',
-    seedHash: '9f2c…',
-    card: null
-  }
-}
-
 export const mockNews = {
   items: [
     {

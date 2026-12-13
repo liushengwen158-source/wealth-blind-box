@@ -37,6 +37,22 @@ def get_match_or_404(db: Session, match_id: int) -> Match:
     return match
 
 
+def ensure_invite_code_unique(
+    db: Session, code: str | None, exclude_id: int | None = None
+) -> None:
+    """邀请码不能重复，否则选手会被分到哪场比赛就说不清了。"""
+    code = (code or "").strip()
+    if not code:
+        return
+    stmt = select(Match).where(Match.invite_code == code)
+    if exclude_id is not None:
+        stmt = stmt.where(Match.id != exclude_id)
+    if db.scalar(stmt) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="该邀请码已被其他比赛使用"
+        )
+
+
 @router.get("", response_model=MatchPage, summary="比赛列表（分页）")
 def list_matches(
     page: int = Query(default=1, ge=1),
@@ -122,8 +138,9 @@ def get_match(match_id: int, db: Session = Depends(get_db)) -> Match:
     summary="新建比赛",
 )
 def create_match(payload: MatchCreate, db: Session = Depends(get_db)) -> Match:
-    # 新建比赛一律为“未开始”，不接受前端传入状态
-    match = Match(**payload.model_dump(), status="pending")
+    # 新建比赛一律为“未开始”，不接受前端传入状态；预计结束时间是算出来的，不入库
+    ensure_invite_code_unique(db, payload.invite_code)
+    match = Match(**payload.model_dump(exclude={"expected_end"}), status="pending")
     db.add(match)
     db.commit()
     db.refresh(match)
@@ -154,6 +171,8 @@ def update_match(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="没有需要更新的字段"
         )
+    if "invite_code" in data:
+        ensure_invite_code_unique(db, data["invite_code"], exclude_id=match_id)
     for field, value in data.items():
         setattr(match, field, value)
     db.commit()

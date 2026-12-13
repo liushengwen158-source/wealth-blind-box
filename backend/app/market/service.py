@@ -17,7 +17,7 @@ from .marketdata import DATA_DIR, Event, SymbolMeta, dataset_meta, load_events, 
 from .replay import ReplayEngine
 
 CST = timezone(timedelta(hours=8))
-DATA_SOURCE = "新浪财经历史行情（不复权），2026-12-04 抓取"
+DATA_SOURCE = "新浪财经历史行情（不复权），2026-12-13 抓取"
 
 
 def limit_pct(meta: SymbolMeta, day: date) -> float:

@@ -6,7 +6,6 @@
         <span class="sub">历史行情回放</span>
       </div>
       <div class="right">
-        <span class="conn" :class="wsState">{{ connText }}</span>
         <input v-model="token" class="token" placeholder="管理员令牌（可选）" />
       </div>
     </header>
@@ -14,7 +13,7 @@
     <main class="layout">
       <aside class="card sidebar">
         <div class="side-head">
-          <h3>历史事件池</h3>
+          <h3>我经历过的行情</h3>
           <span class="muted">{{ events.length }} 个</span>
         </div>
         <div class="event-list">
@@ -43,6 +42,10 @@
 
       <section class="content">
         <div v-if="error" class="card error">{{ error }}</div>
+
+        <div v-if="!error && events.length === 0" class="card empty-state">
+          <el-empty description="你还没有经历过任何历史行情。完成比赛回合后，这里会显示你亲自交易过的行情。" />
+        </div>
 
         <div v-if="detail" class="card hero">
           <div class="hero-top">
@@ -123,7 +126,7 @@
           </aside>
         </div>
 
-        <div class="card card-pad">
+        <div v-if="events.length" class="card card-pad">
           <ReplayControls
             :snapshot="snapshot"
             :events="events"
@@ -143,7 +146,6 @@
 
         <p class="footnote muted">
           数据来自新浪财经历史行情（不复权），逐日与同花顺交叉校验；仅限社团内部教学使用。
-          实时推送 {{ wsState === 'online' ? 'WebSocket' : 'HTTP 轮询' }}。
         </p>
       </section>
     </main>
@@ -157,9 +159,12 @@ import KLineChart from '../components/KLineChart.vue'
 import ReplayControls from '../components/ReplayControls.vue'
 import SymbolBoard from '../components/SymbolBoard.vue'
 import { api, percent, tone, wsUrl, yuan } from '../api/market'
+import { gameApi } from '@/api/modules.js'
 
-const events = ref([])
+const allEvents = ref([])
+const experiencedIds = ref(new Set())
 const selectedId = ref('')
+const events = computed(() => allEvents.value.filter((e) => experiencedIds.value.has(e.id)))
 const detail = ref(null)
 const snapshot = ref({ status: 'IDLE', progress: 0 })
 const quotes = ref([])
@@ -185,9 +190,10 @@ let alive = true
 
 const categoryText = (value) => ({ CRISIS: '危机', POLICY: '政策' })[value] || value
 
-const connText = computed(
-  () => ({ online: '实时推送', offline: '轮询中', connecting: '连接中' })[wsState.value]
-)
+// 只有已结算（真正经历完）的事件才算数；进行中的回合在交易页看，不进历史行情
+function isExperienced(id) {
+  return Boolean(id && experiencedIds.value.has(id))
+}
 
 const symbolNames = computed(() =>
   (detail.value?.symbols || []).map((symbol) => ({
@@ -218,10 +224,21 @@ const activeLimit = computed(() => {
 })
 
 // ---------------- 数据加载 ----------------
+async function loadExperienced() {
+  // 只展示这个选手亲自经历过（已结算）的事件；进行中的回合在交易页看，不算历史
+  const ids = new Set()
+  try {
+    const res = await gameApi.resultsMe()
+    ;(res.rounds || []).forEach((r) => r.eventId && ids.add(r.eventId))
+  } catch { /* 未登录或后端未启动时，列表留空 */ }
+  experiencedIds.value = ids
+}
+
 async function loadEvents() {
   const data = await api('/events?pageSize=100')
-  events.value = data.items
-  if (events.value.length) await selectEvent(events.value[0].id)
+  allEvents.value = data.items || []
+  await loadExperienced()
+  if (events.value.length && !selectedId.value) await selectEvent(events.value[0].id)
 }
 
 async function selectEvent(eventId) {
@@ -241,11 +258,13 @@ async function selectEvent(eventId) {
 }
 
 async function loadSymbols() {
+  if (!selectedId.value) return
   const data = await api(`/market/symbols?eventId=${selectedId.value}`)
   symbolsMeta.value = data.items
 }
 
 async function loadDaily() {
+  if (!selectedId.value || !activeSymbol.value) return
   const data = await api(
     `/market/kline?symbol=${activeSymbol.value}&period=1d&eventId=${selectedId.value}`
   )
@@ -253,6 +272,7 @@ async function loadDaily() {
 }
 
 async function loadIntraday() {
+  if (!selectedId.value || !activeSymbol.value) return
   const isActive = snapshot.value.eventId === selectedId.value
   const limit = isActive ? 240 : 2000
   const data = await api(
@@ -309,6 +329,9 @@ async function loadPreviewQuotes() {
 
 async function resyncIntraday() {
   if (snapshot.value.status === 'IDLE') return
+  // 只有「当前回放的就是这条事件」时才同步分时，否则会把历史预览刷成空
+  if (!selectedId.value || !activeSymbol.value) return
+  if (snapshot.value.eventId !== selectedId.value) return
   try {
     const data = await api(
       `/market/kline?symbol=${activeSymbol.value}&period=1m&limit=240&eventId=${selectedId.value}`
@@ -343,6 +366,14 @@ function connect() {
   socket.onerror = () => socket && socket.close()
 }
 
+function refreshExperienced() {
+  return loadExperienced().then(() => {
+    if (events.value.length && !events.value.some((e) => e.id === selectedId.value)) {
+      selectEvent(events.value[0].id)
+    }
+  })
+}
+
 function handleMessage(message) {
   const data = message.data || {}
   if (message.type === 'tick') {
@@ -351,9 +382,14 @@ function handleMessage(message) {
   }
   if (['game_state', 'round_start', 'round_end'].includes(message.type)) {
     const previous = snapshot.value.status
+    // 回合结束先刷新「我经历过的」，刚结算的这条可能正好要出现
+    if (message.type === 'round_end') refreshExperienced()
     if (data.eventId && data.eventId !== selectedId.value) {
-      snapshot.value = { ...snapshot.value, ...data }
-      selectEvent(data.eventId)
+      if (isExperienced(data.eventId)) {
+        snapshot.value = { ...snapshot.value, ...data }
+        selectEvent(data.eventId)
+      }
+      // 正在进行的不是自己经历过的回合：不覆盖历史回放快照
       return
     }
     snapshot.value = { ...snapshot.value, ...data }
@@ -410,8 +446,11 @@ function startPolling() {
     try {
       const state = await api('/market/replay')
       if (state.eventId && state.eventId !== selectedId.value) {
-        snapshot.value = state
-        selectEvent(state.eventId)
+        if (isExperienced(state.eventId)) {
+          snapshot.value = state
+          selectEvent(state.eventId)
+        }
+        // 进行中的不是自己经历过的回合：不覆盖历史回放快照
         return
       }
       snapshot.value = { ...snapshot.value, ...state }
@@ -521,9 +560,6 @@ onBeforeUnmount(() => {
 .brand { white-space: nowrap; }
 .brand .sub { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); margin-left: 8px; }
 .right { display: flex; align-items: center; gap: 10px; }
-.conn { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #f1f5f9; color: var(--color-text-secondary); white-space: nowrap; }
-.conn.online { background: #ecfdf5; color: #047857; }
-.conn.offline { background: #fff7ed; color: #c2410c; }
 .token { padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; font-size: 12px; width: 170px; }
 .layout { display: grid; grid-template-columns: 286px minmax(0, 1fr); gap: 16px; align-items: start; }
 .content { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -571,6 +607,7 @@ onBeforeUnmount(() => {
 .limits b { font-size: 13px; }
 .card-pad { padding: 14px 16px; }
 .error { padding: 10px 14px; color: #b91c1c; background: #fef2f2; border-color: #fecaca; font-size: 13px; }
+.empty-state { padding: 36px 20px; text-align: center; }
 .footnote { font-size: 11px; margin: 2px 2px 0; }
 @media (max-width: 720px) {
   .page { padding: 12px 12px 32px; }

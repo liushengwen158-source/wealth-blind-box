@@ -9,8 +9,9 @@ from .models import User
 from .routers import auth, config, matches, news, users
 from .security import hash_password
 
-# 初始管理员密码，首次启动写入数据库；登录后请尽快修改
-DEFAULT_ADMIN_PASSWORD = "admin123"
+# 唯一的管理员账号，首次启动写入数据库；登录后请尽快修改密码
+DEFAULT_ADMIN_USERNAME = "alinger"
+DEFAULT_ADMIN_PASSWORD = "alinger123"
 
 
 def migrate_schema() -> None:
@@ -36,33 +37,50 @@ def migrate_schema() -> None:
                 )
             )
 
+        match_columns = {
+            row[1] for row in conn.execute(text("PRAGMA table_info(matches)"))
+        }
+        if "rounds" not in match_columns:
+            conn.execute(
+                text("ALTER TABLE matches ADD COLUMN rounds INTEGER NOT NULL DEFAULT 1")
+            )
+        if "round_seconds" not in match_columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE matches ADD COLUMN round_seconds "
+                    "INTEGER NOT NULL DEFAULT 120"
+                )
+            )
+        if "invite_code" not in match_columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE matches ADD COLUMN invite_code "
+                    "VARCHAR(32) NOT NULL DEFAULT ''"
+                )
+            )
+
 
 def seed_data() -> None:
-    """首次启动时写入几条演示数据，并保证管理员有初始密码。"""
+    """只保留 alinger 一个管理员，清掉早期演示账号，并保证管理员有初始密码。"""
     with SessionLocal() as db:
-        if db.query(User).count() == 0:
-            db.add_all(
-                [
-                    User(username="admin", role="admin"),
-                    User(username="editor", role="editor"),
-                    User(username="zhangsan", role="user"),
-                ]
-            )
-            db.commit()
+        # 早期种下的 admin / editor / zhangsan 都删掉；选手没有 username，不受影响
+        db.query(User).filter(
+            User.username.isnot(None), User.username != DEFAULT_ADMIN_USERNAME
+        ).delete(synchronize_session=False)
 
-        admin = db.scalar(select(User).where(User.username == "admin"))
+        admin = db.scalar(
+            select(User).where(User.username == DEFAULT_ADMIN_USERNAME)
+        )
         if admin is None:
-            # 已有数据但没有管理员账号时补建默认管理员
             admin = User(
-                username="admin",
+                username=DEFAULT_ADMIN_USERNAME,
                 role="admin",
                 password_hash=hash_password(DEFAULT_ADMIN_PASSWORD),
             )
             db.add(admin)
-            db.commit()
         elif not admin.password_hash:
             admin.password_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
-            db.commit()
+        db.commit()
 
 
 @asynccontextmanager

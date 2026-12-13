@@ -8,6 +8,9 @@
       </div>
 
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
+        <el-form-item label="姓名" prop="name">
+          <el-input v-model="form.name" placeholder="请输入真实姓名" maxlength="20" />
+        </el-form-item>
         <el-form-item label="学号" prop="studentNo">
           <el-input v-model="form.studentNo" placeholder="请输入学号" maxlength="32" />
         </el-form-item>
@@ -15,7 +18,7 @@
           <el-input v-model="form.nickname" placeholder="请输入昵称" maxlength="20" />
         </el-form-item>
         <el-form-item label="邀请码" prop="inviteCode">
-          <el-input v-model="form.inviteCode" placeholder="活动邀请码（可选）" maxlength="16" />
+          <el-input v-model="form.inviteCode" placeholder="请输入管理员提供的邀请码" maxlength="32" />
         </el-form-item>
 
         <el-button
@@ -44,11 +47,13 @@ const router = useRouter()
 const formRef = ref()
 const loading = ref(false)
 
-const form = ref({ studentNo: '', nickname: '', inviteCode: '' })
+const form = ref({ name: '', studentNo: '', nickname: '', inviteCode: '' })
 
 const rules = {
+  name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   studentNo: [{ required: true, message: '请输入学号', trigger: 'blur' }],
-  nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }]
+  nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }],
+  inviteCode: [{ required: true, message: '请输入邀请码', trigger: 'blur' }]
 }
 
 async function onSubmit() {

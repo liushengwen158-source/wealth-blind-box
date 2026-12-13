@@ -5,16 +5,31 @@
       <div class="toolbar-left">
         <el-input
           v-model="query.keyword"
-          placeholder="请输入用户名"
+          placeholder="姓名 / 学号 / 昵称 / 用户名"
           clearable
-          style="width: 240px"
+          style="width: 260px"
           @keyup.enter="handleSearch"
           @clear="handleSearch"
         />
+        <el-select
+          v-model="query.match_id"
+          placeholder="全部比赛"
+          clearable
+          style="width: 180px"
+          @change="handleSearch"
+        >
+          <el-option
+            v-for="item in matchOptions"
+            :key="item.id"
+            :label="item.name"
+            :value="item.id"
+          />
+        </el-select>
         <el-button type="primary" plain @click="handleSearch">查询</el-button>
         <el-button @click="handleReset">重置</el-button>
       </div>
       <div class="toolbar-right">
+        <el-button :loading="exporting" @click="handleExport">导出列表</el-button>
         <el-button @click="handleGrant">批量发放初始资金</el-button>
         <el-button type="primary" @click="openCreate">新增用户</el-button>
       </div>
@@ -28,9 +43,23 @@
       stripe
       empty-text="暂无数据"
     >
-      <el-table-column prop="id" label="ID" width="80" align="center" />
-      <el-table-column prop="username" label="用户名" min-width="160" />
-      <el-table-column label="角色" width="140" align="center">
+      <el-table-column prop="id" label="ID" width="70" align="center" />
+      <el-table-column label="姓名" width="110">
+        <template #default="{ row }">{{ row.name || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="学号" width="130">
+        <template #default="{ row }">{{ row.student_no || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="昵称" width="120">
+        <template #default="{ row }">{{ row.nickname || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="管理员账号" width="130">
+        <template #default="{ row }">{{ row.username || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="所属比赛" min-width="150">
+        <template #default="{ row }">{{ row.match_name || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="角色" width="110" align="center">
         <template #default="{ row }">
           <el-tag :type="roleTagType(row.role)" disable-transitions>
             {{ roleLabel(row.role) }}
@@ -47,12 +76,23 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="资金" width="150" align="right">
-        <template #default="{ row }">{{ formatMoney(row.balance) }}</template>
+      <el-table-column label="总资产（元）" width="150" align="right">
+        <template #default="{ row }">
+          {{ row.total_assets === null || row.total_assets === undefined
+            ? '-'
+            : formatMoney(row.total_assets) }}
+        </template>
       </el-table-column>
       <el-table-column label="操作" width="160" align="center">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button
+            v-if="row.username"
+            link
+            type="primary"
+            @click="openEdit(row)"
+          >
+            编辑
+          </el-button>
           <el-button link type="danger" @click="handleDelete(row)">
             删除
           </el-button>
@@ -132,10 +172,12 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   createUser,
   deleteUser,
+  exportUsers,
   fetchUsers,
   grantInitialCapital,
   updateUser,
 } from '../api/user'
+import { fetchMatches } from '../api/match'
 
 const roleOptions = [
   { value: 'admin', label: '管理员', tag: 'danger' },
@@ -143,10 +185,21 @@ const roleOptions = [
   { value: 'user', label: '普通用户', tag: 'info' },
 ]
 
-const roleLabel = (role) =>
-  roleOptions.find((item) => item.value === role)?.label ?? role
-const roleTagType = (role) =>
-  roleOptions.find((item) => item.value === role)?.tag ?? 'info'
+const roleLabels = {
+  admin: '管理员',
+  editor: '编辑',
+  user: '普通用户',
+  PLAYER: '选手',
+}
+const roleTags = {
+  admin: 'danger',
+  editor: 'warning',
+  user: 'info',
+  PLAYER: 'success',
+}
+
+const roleLabel = (role) => roleLabels[role] || role
+const roleTagType = (role) => roleTags[role] || 'info'
 
 const formatMoney = (value) =>
   Number(value ?? 0).toLocaleString('zh-CN', {
@@ -156,9 +209,11 @@ const formatMoney = (value) =>
 
 const loading = ref(false)
 const submitting = ref(false)
+const exporting = ref(false)
 const users = ref([])
 const total = ref(0)
-const query = reactive({ keyword: '', page: 1, page_size: 10 })
+const matchOptions = ref([])
+const query = reactive({ keyword: '', match_id: null, page: 1, page_size: 10 })
 
 const dialogVisible = ref(false)
 const formRef = ref()
@@ -183,6 +238,7 @@ async function loadUsers() {
   try {
     const data = await fetchUsers({
       keyword: query.keyword || undefined,
+      match_id: query.match_id ?? undefined,
       page: query.page,
       page_size: query.page_size,
     })
@@ -193,6 +249,11 @@ async function loadUsers() {
   }
 }
 
+async function loadMatchOptions() {
+  const data = await fetchMatches({ page: 1, page_size: 100 })
+  matchOptions.value = data.items
+}
+
 function handleSearch() {
   query.page = 1
   loadUsers()
@@ -200,7 +261,28 @@ function handleSearch() {
 
 function handleReset() {
   query.keyword = ''
+  query.match_id = null
   handleSearch()
+}
+
+async function handleExport() {
+  exporting.value = true
+  try {
+    // 导出走当前筛选条件，导的是全部结果而不是当前页
+    const blob = await exportUsers({
+      keyword: query.keyword || undefined,
+      match_id: query.match_id ?? undefined,
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = '用户列表.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('用户列表已导出')
+  } finally {
+    exporting.value = false
+  }
 }
 
 function handleSizeChange() {
@@ -274,7 +356,7 @@ async function handleGrant() {
 async function handleDelete(row) {
   try {
     await ElMessageBox.confirm(
-      `确定删除用户「${row.username}」吗？`,
+      `确定删除用户「${row.username || row.name || row.nickname || row.student_no || row.id}」吗？`,
       '删除确认',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
     )
@@ -291,7 +373,10 @@ async function handleDelete(row) {
   await loadUsers()
 }
 
-onMounted(loadUsers)
+onMounted(() => {
+  loadMatchOptions()
+  loadUsers()
+})
 </script>
 
 <style scoped>

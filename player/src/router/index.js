@@ -13,7 +13,6 @@ const router = createRouter({
         { path: 'lobby', name: 'lobby', component: () => import('@/views/Lobby.vue'), meta: { title: '比赛大厅' } },
         { path: 'trade', name: 'trade', component: () => import('@/views/Trade.vue'), meta: { title: '交易大厅' } },
         { path: 'portfolio', name: 'portfolio', component: () => import('@/views/Portfolio.vue'), meta: { title: '持仓 / 委托 / 成交' } },
-        { path: 'box', name: 'box', component: () => import('@/views/Box.vue'), meta: { title: '财富盲盒' } },
         { path: 'news', name: 'news', component: () => import('@/views/News.vue'), meta: { title: '新闻快讯' } },
         { path: 'equity', name: 'equity', component: () => import('@/views/Equity.vue'), meta: { title: '资产曲线' } },
         { path: 'ranking', name: 'ranking', component: () => import('@/views/Ranking.vue'), meta: { title: '实时排行榜' } },

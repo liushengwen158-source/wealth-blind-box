@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     student_no    TEXT UNIQUE,
     nickname      TEXT NOT NULL DEFAULT '',
+    name          TEXT NOT NULL DEFAULT '',          -- 选手真实姓名（注册必填）
+    match_id      INTEGER,                           -- 邀请码对应的比赛 id
     cash          INTEGER NOT NULL DEFAULT 0,        -- 现金（分）。注意：含被冻结的部分
     initial_cash  INTEGER NOT NULL DEFAULT 0,        -- 开赛资金（分）
     frozen_cash   INTEGER NOT NULL DEFAULT 0,        -- cash 里被挂单冻住的部分
@@ -98,6 +100,7 @@ CREATE TABLE IF NOT EXISTS game_state (
     remain_ms    INTEGER NOT NULL,           -- 存下来的那一瞬间还剩多久；停机时间当暂停处理
     started_at   TEXT    NOT NULL DEFAULT '',
     start_assets TEXT    NOT NULL DEFAULT '{}',   -- JSON：每个选手本回合的起始资产
+    round_events TEXT    NOT NULL DEFAULT '[]',   -- JSON：每个回合用哪条历史事件（重启后不能重挑）
     logs         TEXT    NOT NULL DEFAULT '[]'    -- JSON：最近若干条比赛日志
 );
 """
@@ -161,7 +164,11 @@ def 初始化():
                         ("order_type", "TEXT NOT NULL DEFAULT 'LIMIT'"),
                         ("filled_qty", "INTEGER NOT NULL DEFAULT 0"),
                         ("frozen_amount", "INTEGER NOT NULL DEFAULT 0")])
-    _补列(c, "round_results", [("settled_at", "TEXT NOT NULL DEFAULT ''")])
+    _补列(c, "round_results", [("settled_at", "TEXT NOT NULL DEFAULT ''"),
+                               ("event_id", "TEXT NOT NULL DEFAULT ''")])
+    _补列(c, "game_state", [("round_events", "TEXT NOT NULL DEFAULT '[]'"),
+                            ("paused_by_market", "INTEGER NOT NULL DEFAULT 0"),
+                            ("match_id", "INTEGER")])
     # 老订单补上单号，并建唯一索引（挂单要靠它对上号去撤）
     c.execute("UPDATE orders SET order_id = 'ORD' || printf('%012d', id) "
               "WHERE order_id IS NULL OR order_id = ''")
@@ -171,6 +178,8 @@ def 初始化():
     _补列(c, "users", [
         ("student_no", "TEXT"),
         ("nickname", "TEXT NOT NULL DEFAULT ''"),
+        ("name", "TEXT NOT NULL DEFAULT ''"),
+        ("match_id", "INTEGER"),
         ("cash", "INTEGER NOT NULL DEFAULT 0"),
         ("initial_cash", "INTEGER NOT NULL DEFAULT 0"),
         ("username", "TEXT"),

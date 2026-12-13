@@ -51,12 +51,12 @@ cd backend
 pip install -r requirements.txt
 python -m uvicorn main:app --port 8000
 
-# 2. 管理后台：http://127.0.0.1:5174 ，账号 admin / admin123
+# 2. 管理后台：http://127.0.0.1:5174
 cd frontend
 npm install
 npm run dev
 
-# 3. 选手端：http://127.0.0.1:5173 ，学号 + 昵称登录
+# 3. 选手端：http://127.0.0.1:5173 ，姓名 + 学号 + 昵称 + 邀请码登录
 cd player
 npm install
 npm run dev

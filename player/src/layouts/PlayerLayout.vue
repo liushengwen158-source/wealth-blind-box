@@ -58,10 +58,9 @@ const route = useRoute()
 const navItems = [
   { path: '/lobby', title: '大厅', icon: 'HomeFilled' },
   { path: '/trade', title: '交易', icon: 'TrendCharts' },
-  { path: '/market', title: '行情', icon: 'DataLine' },
+  { path: '/market', title: '历史行情', icon: 'DataLine' },
   { path: '/ranking', title: '排行', icon: 'Trophy' },
   { path: '/portfolio', title: '持仓', icon: 'Briefcase' },
-  { path: '/box', title: '盲盒', icon: 'Present' },
   { path: '/news', title: '新闻', icon: 'Bell' },
   { path: '/equity', title: '资产', icon: 'PieChart' }
 ]

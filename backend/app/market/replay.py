@@ -14,6 +14,9 @@ import time
 from dataclasses import dataclass
 
 from .marketdata import Event
+from .intraday import minute_clock
+
+
 
 
 @dataclass
@@ -117,7 +120,6 @@ class ReplayEngine:
             days = event.trade_days
             day_idx, minute_idx = divmod(idx, 240)
             day_idx = min(day_idx, len(days) - 1)
-            from .intraday import minute_clock
 
             remain = max(0, int(self._round_seconds * 1000 - self._elapsed_ms))
             return ReplaySnapshot(
@@ -136,8 +138,8 @@ class ReplayEngine:
     # ---------------- 控制 ----------------
     def start(self, event: Event, round_seconds: int = 300, speed: float = 1.0) -> ReplaySnapshot:
         with self._lock:
-            if not 10 <= round_seconds <= 3600:
-                raise ValueError("roundSeconds 必须在 10~3600 秒之间")
+            if not 10 <= round_seconds <= 43200:
+                raise ValueError("roundSeconds 必须在 10~43200 秒之间")
             if not 0.25 <= speed <= 16:
                 raise ValueError("speed 必须在 0.25~16 之间")
             self._event = event

@@ -1,7 +1,7 @@
 // Mock 适配器：在没有后端时按契约返回示例数据，联调后切换 VITE_USE_MOCK=false。
 import {
   mockUser, mockGameState, mockAccount, mockPositions, mockOrders, mockTrades,
-  mockSymbols, mockQuotes, mockKline, mockBox, mockNews, mockRanking, mockEquity, mockResults
+  mockSymbols, mockQuotes, mockKline, mockNews, mockRanking, mockEquity, mockResults
 } from './data.js'
 
 const clone = (v) => JSON.parse(JSON.stringify(v))
@@ -94,22 +94,6 @@ export function mockRequest(method, url, query = {}, body = {}) {
 
     case '/account':
       return ok(mockAccount)
-
-    case '/boxes/me':
-      return ok(mockBox)
-
-    case '/boxes/open':
-      return ok({
-        boxId: 3,
-        card: {
-          code: 'NO_COMMISSION',
-          name: '免佣卡',
-          rarity: 'RARE',
-          description: '本场前 3 笔交易免佣金',
-          effect: { type: 'FEE_FREE', tradeCount: 3 }
-        },
-        seed: 'a1b2c3'
-      })
 
     case '/news':
       return ok(mockNews)

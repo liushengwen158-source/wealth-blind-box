@@ -41,7 +41,6 @@
         </el-button>
       </el-form>
 
-      <div class="login-tip">默认管理员账号：admin / admin123</div>
     </el-card>
   </div>
 </template>
@@ -116,12 +115,5 @@ async function handleLogin() {
 .login-button {
   width: 100%;
   margin-top: 4px;
-}
-
-.login-tip {
-  margin-top: 16px;
-  font-size: 12px;
-  text-align: center;
-  color: #a8abb2;
 }
 </style>

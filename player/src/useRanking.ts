@@ -151,6 +151,7 @@ export function useRanking(token: Ref<string>) {
 
   async function primeFromRest() {
     // 先用 REST 拉一版，首屏不用等 WS 握手；WS 建立后会自动覆盖
+    if (!token.value) return
     try {
       const snapshot = await fetchRanking(token.value)
       applySnapshot(snapshot.items ?? [], snapshot.updatedAt ?? '')

@@ -36,18 +36,12 @@ export const tradeApi = {
   account: () => request('GET', '/account')
 }
 
-// 7. 盲盒
-export const boxApi = {
-  me: () => request('GET', '/boxes/me'),
-  open: () => request('POST', '/boxes/open')
-}
-
-// 8. 新闻
+// 7. 新闻
 export const newsApi = {
   list: (params) => request('GET', '/news', { params })
 }
 
-// 9. 排行榜
+// 8. 排行榜
 export const rankingApi = {
   list: (params) => request('GET', '/ranking', { params })
 }

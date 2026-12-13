@@ -60,7 +60,7 @@ def 校验(方向: str, 价格: int, 数量: int, 现金: int, 持股: int,
     if 方向 == "SELL" and 价格 <= 跌停价:
         raise 规则拒绝("LIMIT_DOWN", "跌停价不可卖出")
     if 方向 == "SELL" and 数量 > 可卖:
-        raise 规则拒绝("T1_RESTRICTED", "T+1 未解禁，可卖数量不足")
+        raise 规则拒绝("T1_RESTRICTED", "可卖数量不足（已挂卖单的股票会被先冻结，或你还没买到这么多）")
     if 方向 == "BUY":
         金额 = 价格 * 数量
         if 金额 + 算费用(金额, False, 费率表).佣金 > 现金:

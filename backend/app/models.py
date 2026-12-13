@@ -18,6 +18,10 @@ class User(Base):
         String(50), unique=True, index=True, nullable=True
     )
     nickname: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    # 选手真实姓名（选手端注册必填）；管理员可为空
+    name: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    # 选手通过邀请码加入的比赛；管理员为空
+    match_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="user")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="ACTIVE")
     # 选手资金（单位：分）。管理端 balance 仍用元，两者互不影响。
@@ -47,6 +51,11 @@ class Match(Base):
     )
     start_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     current_round: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # 赛制配置：回合数、每回合时长（秒）
+    rounds: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    round_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=120)
+    # 选手端凭这个邀请码加入本场比赛
+    invite_code: Mapped[str] = mapped_column(String(32), nullable=False, default="")
 
 
 class News(Base):

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, type Ref } from 'vue'
 import { useRanking } from '../useRanking'
-import { avatarText, clockTime, pct, toneClass, yuan, yuanCompact } from '../format'
+import { avatarText, pct, toneClass, yuan, yuanCompact } from '../format'
 import type { RankItem } from '../types'
 
 const props = defineProps<{
@@ -11,23 +11,9 @@ const props = defineProps<{
 }>()
 
 const tokenRef = computed(() => props.token) as Ref<string>
-const { items, updatedAt, status, deltas, start } = useRanking(tokenRef)
+const { items, deltas, start } = useRanking(tokenRef)
 
 onMounted(start)
-
-const STATUS_TEXT: Record<string, string> = {
-  idle: '待连接',
-  connecting: '连接中',
-  online: '实时推送',
-  reconnecting: '重连中',
-  polling: '轮询兜底',
-}
-
-const statusKind = computed(() => {
-  if (status.value === 'online') return 'ok'
-  if (status.value === 'reconnecting' || status.value === 'polling') return 'warn'
-  return 'idle'
-})
 
 const top3 = computed(() => items.value.slice(0, 3))
 /** 领奖台从左到右：亚军、冠军、季军 */
@@ -35,8 +21,6 @@ const podium = computed(() => {
   const [first, second, third] = top3.value
   return [second, first, third].filter(Boolean) as RankItem[]
 })
-
-const updatedClock = computed(() => clockTime(updatedAt.value))
 
 function deltaText(delta: number): string {
   return delta > 0 ? `↑${delta}` : `↓${Math.abs(delta)}`
@@ -61,18 +45,10 @@ function podiumClass(item?: RankItem): string {
       </div>
 
       <div class="board__meta">
-        <span class="status" :class="`status--${statusKind}`">
-          <i class="dot" />
-          {{ STATUS_TEXT[status] ?? '未知状态' }}
-        </span>
         <dl class="meta">
           <div>
             <dt>参赛人数</dt>
             <dd>{{ items.length }}</dd>
-          </div>
-          <div>
-            <dt>更新于</dt>
-            <dd class="mono">{{ updatedClock }}</dd>
           </div>
         </dl>
       </div>
@@ -141,11 +117,6 @@ function podiumClass(item?: RankItem): string {
 
       <el-empty v-if="!items.length" description="榜单准备中，开赛后自动刷新" :image-size="88" />
     </section>
-
-    <footer class="board__foot">
-      <span>WebSocket 实时推送，最多每秒更新一次；断线后自动重连并临时切到 3 秒轮询</span>
-      <span v-if="status === 'polling'" class="board__warn">当前为轮询兜底，数据可能略有延迟</span>
-    </footer>
   </div>
 </template>
 

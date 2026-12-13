@@ -38,15 +38,18 @@
             <span :class="trendClass(row.pnl)">¥ {{ fmtMoney(row.pnl) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="回合收益率" width="120">
+        <el-table-column width="120">
+          <template #header>回合收益率<Tip term="收益率" /></template>
           <template #default="{ row }">
             <span :class="trendClass(row.pnlPct)">{{ fmtPct(row.pnlPct) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="强制平仓" width="100">
+        <el-table-column width="100">
+          <template #header>强制平仓<Tip term="强制平仓" /></template>
           <template #default="{ row }">{{ row.forcedClose ? '是' : '否' }}</template>
         </el-table-column>
       </el-table>
+      <el-empty v-if="!rounds.length" description="比赛尚未结算，暂无回合数据" />
     </section>
   </div>
 </template>
@@ -56,6 +59,7 @@ import { onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { gameApi } from '@/api/modules.js'
 import { fmtMoney, fmtPct, trendClass } from '@/utils/format.js'
+import Tip from '@/components/Tip.vue'
 
 const final = ref(null)
 const rounds = ref([])
@@ -73,7 +77,7 @@ async function loadEquity() {
   chart ||= echarts.init(chartEl.value)
   chart.setOption({
     grid: { left: 56, right: 16, top: 24, bottom: 28 },
-    xAxis: { type: 'category', data: (data.points || []).map((p) => p.ts.slice(5, 16)) },
+    xAxis: { type: 'category', data: (data.points || []).map((p) => p.ts.slice(5, 16).replace('T', ' ')) },
     yAxis: { scale: true, splitLine: { lineStyle: { color: '#eee' } }, axisLabel: { formatter: (v) => `${(v / 10000).toFixed(0)}万` } },
     tooltip: { trigger: 'axis' },
     series: [
